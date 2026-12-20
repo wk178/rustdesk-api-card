@@ -1,12 +1,16 @@
 package utils
 
 import (
-	"github.com/mojocn/base64Captcha"
+	"image/color"
 	"time"
+
+	"github.com/mojocn/base64Captcha"
 )
 
-var capdString = base64Captcha.NewDriverString(50, 150, 0, 5, 4, "123456789abcdefghijklmnopqrstuvwxyz", nil, nil,
-	[]string{"3Dumb.ttf", "ApothecaryFont.ttf", "Comismsh.ttf", "Flim-Flam.ttf", "RitaSmith.ttf", "wqy-microhei.ttc"})
+// 清晰数字验证码：4 位纯数字、正常字体（wqy-microhei）、白底、无噪点无干扰线，
+// 避免怪异字体+字母数字辨读不准。登录与卡密注册/兑换共用 B64StringCaptchaProvider。
+var capdString = base64Captcha.NewDriverString(56, 160, 0, 0, 4, "0123456789",
+	&color.RGBA{255, 255, 255, 255}, nil, []string{"wqy-microhei.ttc"})
 
 var capdMath = base64Captcha.NewDriverMath(50, 150, 3, 10, nil, nil, nil)
 
