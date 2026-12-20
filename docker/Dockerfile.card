@@ -1,0 +1,72 @@
+# RustDesk 卡密/到期/设备上限二开版整合镜像
+# 基于 lejianwen/rustdesk-api + rustdesk-api-web 二开，勿与原版混用。
+# 含 hbbs(21115/21116)、hbbr(21117)、hbbr-low 限速中继(21127)、卡密 API/后台(21114)。
+# 镜像不含私钥/账号库/域名配置：数据走 /data 与 /app/data 卷，配置走环境变量与 conf。
+# 构建上下文为仓库根目录（同时含 backend/ 与 frontend/ 两个子目录时使用；
+# 若两仓分开发布，CI 先把前端产物放入 backend/resources/admin 再构建，见 workflow 注释）。
+
+# ---- 前端 ----
+FROM node:20-alpine AS web
+WORKDIR /web
+COPY frontend/package.json frontend/package-lock.json* ./
+RUN npm install --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+# ---- 后端 ----
+FROM golang:1.23-alpine AS api
+RUN apk add --no-cache gcc musl-dev
+WORKDIR /src
+COPY backend/go.mod backend/go.sum ./
+RUN go mod download
+COPY backend/ ./
+COPY --from=web /web/dist ./resources/admin
+RUN CGO_ENABLED=1 go build -trimpath -o /out/apimain ./cmd \
+ && mkdir -p /out/data /out/runtime \
+ && cp -ar resources conf /out/
+
+# ---- s6 整合运行 ----
+FROM rustdesk/rustdesk-server-s6:latest AS server
+FROM alpine:3.20
+WORKDIR /app
+RUN apk add --no-cache tzdata
+COPY --from=api /out/ /app/
+COPY --from=server /init /init
+COPY --from=server /etc/s6-overlay /etc/s6-overlay
+COPY --from=server /package /package
+COPY --from=server /usr/bin/healthcheck.sh /usr/bin/healthcheck.sh
+COPY --from=server /usr/bin/hbbr /usr/bin/hbbr
+COPY --from=server /usr/bin/hbbs /usr/bin/hbbs
+COPY --from=server /usr/bin/rustdesk-utils /usr/bin/rustdesk-utils
+COPY --from=server /command /command
+
+# api 服务（同上游 Dockerfile_full_s6）
+RUN mkdir -p /etc/s6-overlay/s6-rc.d/api && \
+  printf "key-secret\nhbbs\n" > /etc/s6-overlay/s6-rc.d/api/dependencies && \
+  echo "longrun" > /etc/s6-overlay/s6-rc.d/api/type && \
+  printf '#!/command/with-contenv sh\ncd /app\nexec ./apimain\n' > /etc/s6-overlay/s6-rc.d/api/run && \
+  chmod +x /etc/s6-overlay/s6-rc.d/api/run && \
+  touch /etc/s6-overlay/s6-rc.d/user/contents.d/api && \
+  echo "/package/admin/s6/command/s6-svstat /run/s6-rc/servicedirs/api || exit 1" >> /usr/bin/healthcheck.sh
+
+# hbbr-low 限速中继（21127），参数走环境变量
+RUN mkdir -p /etc/s6-overlay/s6-rc.d/hbbr-low && \
+  printf "key-secret\n" > /etc/s6-overlay/s6-rc.d/hbbr-low/dependencies && \
+  echo "longrun" > /etc/s6-overlay/s6-rc.d/hbbr-low/type && \
+  printf '#!/command/with-contenv sh\nexec /usr/bin/hbbr -p ${HBBR_LOW_PORT:-21127} -k _\n' > /etc/s6-overlay/s6-rc.d/hbbr-low/run && \
+  chmod +x /etc/s6-overlay/s6-rc.d/hbbr-low/run && \
+  touch /etc/s6-overlay/s6-rc.d/user/contents.d/hbbr-low && \
+  ln -s /run /var/run
+
+ENV RELAY=relay.example.com \
+    ENCRYPTED_ONLY=0 \
+    MUST_LOGIN=N \
+    SINGLE_BANDWIDTH=10 \
+    TOTAL_BANDWIDTH=200 \
+    LIMIT_SPEED=3 \
+    HBBR_LOW_PORT=21127
+
+VOLUME /data
+VOLUME /app/data
+EXPOSE 21114 21115 21116 21116/udp 21117 21118 21119 21127
+ENTRYPOINT ["/init"]

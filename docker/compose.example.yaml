@@ -1,0 +1,25 @@
+# 卡密版整合镜像部署示例（域名/密钥按自己环境改，勿照抄示例值）
+services:
+  rustdesk-card:
+    image: wecker166/rustdesk-server-card:latest
+    container_name: rustdesk-card
+    restart: always
+    environment:
+      RELAY: relay.example.com
+      ENCRYPTED_ONLY: "1"
+      MUST_LOGIN: "Y"
+      SINGLE_BANDWIDTH: "10"
+      TOTAL_BANDWIDTH: "200"
+      LIMIT_SPEED: "3"
+    volumes:
+      - ./data/server:/data        # hbbs/hbbr 私钥
+      - ./data/api:/app/data       # 账号/卡密数据库
+    ports:
+      - "127.0.0.1:21114:21114"    # API/后台，建议反代套 HTTPS 后对外
+      - "21115:21115"
+      - "21116:21116"
+      - "21116:21116/udp"
+      - "21117:21117"
+      - "127.0.0.1:21118:21118"
+      - "127.0.0.1:21119:21119"
+      - "21127:21127"              # hbbr-low 限速中继
