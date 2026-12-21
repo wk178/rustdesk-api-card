@@ -3,8 +3,9 @@ package model
 // 卡密（卡密版二开新增）
 // 明文只在生成时返回一次，库里只存 SHA-256 哈希。
 const (
-	CardTypeTime   = "time"   // 时间卡：注册/续费天数
-	CardTypeDevice = "device" // 扩容卡：只加设备台数
+	CardTypeTime      = "time"      // 时间卡：注册/续费天数
+	CardTypeDevice    = "device"    // 扩容卡：只加设备台数
+	CardTypePermanent = "permanent" // 长期卡：不限时间 + 不限台数
 
 	CardStatusUnused = "unused"
 	CardStatusUsed   = "used"
