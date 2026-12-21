@@ -188,7 +188,7 @@ func TestCardFullFlow(t *testing.T) {
 
 func TestCardExpiryAndExempt(t *testing.T) {
 	s := setupCardTest(t)
-	// 卡密 30 天过期作废
+	// 卡密过期作废（180天窗口）
 	codes := mustGen(t, s, model.CardTypeTime, 30, 0, 1)
 	DB.Model(&model.Card{}).Where("code_hash = ?", HashCardCode(codes[0])).
 		Update("expires_at", time.Now().Add(-time.Hour).Unix())

@@ -3,7 +3,7 @@ package service
 // 卡密版二开核心服务：卡密生成/核销、到期与设备上限、定时任务。
 // 规则定版（2026-12-20）：
 // - 时间卡注册/续费天数，新开默认 5 台；扩容卡只加台数、累加、不能单独注册。
-// - 卡密生成后 30 天内必须兑换，过期自动作废；账号天数从兑换时刻起算。
+// - 卡密生成后 180 天内必须兑换，过期自动作废；账号天数从兑换时刻起算。
 // - 一卡一用：事务条件更新 unused->used 防并发。
 // - 断档清零：过期超 7 天再兑时间卡，先清零设备上限回 5 再加天数。
 // - 豁免：admin 账号、VIP用户组、wecker、长期用户组不禁用/不清零/设备不限。
@@ -26,7 +26,7 @@ type CardService struct{}
 
 const (
 	DefaultDeviceLimit = 5
-	CardRedeemWindow   = 30 * 24 * time.Hour // 卡密有效兑换期
+	CardRedeemWindow   = 180 * 24 * time.Hour // 卡密有效兑换期
 	ClearGrace         = 7 * 24 * time.Hour  // 断档清零宽限
 )
 
@@ -826,4 +826,22 @@ func (s *CardService) StartCron() {
 			s.RunHourlyJobs(t)
 		}
 	}()
+}
+
+// Announcement 最新公告（设置表 key=announcement）。
+func (s *CardService) Announcement() string {
+	var st model.Setting
+	if err := DB.Where("key = ?", "announcement").First(&st).Error; err != nil {
+		return ""
+	}
+	return st.Value
+}
+
+func (s *CardService) SaveAnnouncement(v string) error {
+	var st model.Setting
+	err := DB.Where("key = ?", "announcement").First(&st).Error
+	if err != nil {
+		return DB.Create(&model.Setting{Key: "announcement", Value: v}).Error
+	}
+	return DB.Model(&st).Update("value", v).Error
 }
