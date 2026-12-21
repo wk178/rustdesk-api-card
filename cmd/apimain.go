@@ -23,7 +23,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const DatabaseVersion = 266 // 卡密版二开：cards/device_bindings/card_logs + users.expire_at/device_limit
+const DatabaseVersion = 267 // 卡密版二开：cards/device_bindings/card_logs + users.expire_at/device_limit
 
 // @title 管理系统API
 // @version 1.0
