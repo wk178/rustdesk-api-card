@@ -828,20 +828,13 @@ func (s *CardService) StartCron() {
 	}()
 }
 
-// Announcement 最新公告（设置表 key=announcement）。
+// Announcement 最新公告（设置表 key=announcement，标签页文案见 card_tabs.go）。
 func (s *CardService) Announcement() string {
-	var st model.Setting
-	if err := DB.Where("key = ?", "announcement").First(&st).Error; err != nil {
-		return ""
-	}
-	return st.Value
+	return getSetting("announcement")
 }
 
 func (s *CardService) SaveAnnouncement(v string) error {
-	var st model.Setting
-	err := DB.Where("key = ?", "announcement").First(&st).Error
-	if err != nil {
-		return DB.Create(&model.Setting{Key: "announcement", Value: v}).Error
-	}
-	return DB.Model(&st).Update("value", v).Error
+	return DB.Transaction(func(tx *gorm.DB) error {
+		return setSetting(tx, "announcement", v)
+	})
 }
