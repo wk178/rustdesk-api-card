@@ -344,4 +344,6 @@ func CardBind(adg *gin.RouterGroup) {
 	aR.GET("/bindings", cont.Bindings)
 	aR.POST("/unbind", cont.Unbind)
 	aR.GET("/bound-counts", cont.BoundCounts)
+	aR.GET("/announcement", cont.Announcement)
+	aR.POST("/announcement", cont.SaveAnnouncement)
 }
