@@ -507,6 +507,14 @@ func (s *CardService) RegisterByCard(code, username, password string) (*Receipt,
 		if err := tx.Create(u).Error; err != nil {
 			return err
 		}
+		if face.Type == model.CardTypePermanent {
+			// device_limit 列默认 5，GORM 建号时 0 会被默认值覆盖，须显式改回 0=不限
+			if err := tx.Model(&model.User{}).Where("id = ?", u.Id).
+				Updates(map[string]interface{}{"expire_at": 0, "device_limit": 0}).Error; err != nil {
+				return err
+			}
+			u.ExpireAt, u.DeviceLimit = 0, 0
+		}
 		card, err := consumeCard(tx, code, u.Id, now)
 		if err != nil {
 			return err // 回滚，用户不建、卡不消耗
