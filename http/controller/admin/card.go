@@ -220,7 +220,7 @@ func (ct *Card) Announcement(c *gin.Context) {
 	response.Success(c, gin.H{"announcement": cardSvc().Announcement()})
 }
 
-// SaveAnnouncement 保存最新公告（管理员）。
+// SaveAnnouncement 保存最新公告（管理员，兼容旧接口；新后台走标签页文案接口）。
 func (ct *Card) SaveAnnouncement(c *gin.Context) {
 	var f struct {
 		Announcement string `json:"announcement"`
@@ -234,4 +234,25 @@ func (ct *Card) SaveAnnouncement(c *gin.Context) {
 		return
 	}
 	response.Success(c, gin.H{"announcement": f.Announcement})
+}
+
+// Tabs 读取卡密兑换中心标签页文案（管理员，含默认值供恢复默认）。
+func (ct *Card) Tabs(c *gin.Context) {
+	response.Success(c, gin.H{"tabs": cardSvc().CardTabs()})
+}
+
+// SaveTabs 保存标签页文案（管理员）：名称/内容留空回落默认，公告内容留空保持空。
+func (ct *Card) SaveTabs(c *gin.Context) {
+	var f struct {
+		Tabs []service.CardTab `json:"tabs"`
+	}
+	if err := c.ShouldBindJSON(&f); err != nil {
+		response.Fail(c, 101, "参数错误")
+		return
+	}
+	if err := cardSvc().SaveCardTabs(f.Tabs); err != nil {
+		response.Fail(c, 101, err.Error())
+		return
+	}
+	response.Success(c, gin.H{"tabs": cardSvc().CardTabs()})
 }
