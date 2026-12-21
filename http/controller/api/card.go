@@ -128,6 +128,8 @@ func (ct *Card) Check(c *gin.Context) {
 	label := ""
 	if card.Type == model.CardTypeTime {
 		label = "时间卡"
+	} else if card.Type == model.CardTypePermanent {
+		label = "长期卡（不限时间、不限台数）"
 	} else {
 		label = "扩容卡"
 	}
