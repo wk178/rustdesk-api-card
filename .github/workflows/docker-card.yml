@@ -11,7 +11,7 @@ on:
       tag:
         description: '镜像版本标签（另推 latest）'
         required: false
-        default: 'v1.0.4'
+        default: 'v1.0.5'
   push:
     tags:
       - 'v*'
