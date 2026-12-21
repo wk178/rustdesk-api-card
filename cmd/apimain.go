@@ -310,6 +310,7 @@ func Migrate(version uint) {
 		&model.Card{},
 		&model.DeviceBinding{},
 		&model.CardLog{},
+		&model.Setting{},
 	)
 	if err != nil {
 		global.Logger.Error("migrate err :=>", err)
