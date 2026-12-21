@@ -22,7 +22,7 @@ type Card struct {
 	Batch       string `json:"batch" gorm:"default:'';not null;index"`
 	UserId      uint   `json:"user_id" gorm:"default:0;not null;index"`    // 兑换绑定账号
 	Username    string `json:"username,omitempty" gorm:"-"`                // 列表填充，不入库
-	ExpiresAt   int64  `json:"expires_at" gorm:"default:0;not null;index"` // 兑换截止=生成+30天
+	ExpiresAt   int64  `json:"expires_at" gorm:"default:0;not null;index"` // 兑换截止=生成+180天
 	UsedAt      int64  `json:"used_at" gorm:"default:0;not null;"`
 	Note        string `json:"note" gorm:"default:'';not null;"`
 	TimeModel
@@ -58,5 +58,13 @@ type CardLog struct {
 	UserId uint   `json:"user_id" gorm:"default:0;not null;index"`
 	CardId uint   `json:"card_id" gorm:"default:0;not null;index"`
 	Detail string `json:"detail" gorm:"default:'';not null;"`
+	TimeModel
+}
+
+// 系统设置键值表（卡密版二开：最新公告等）
+type Setting struct {
+	IdModel
+	Key   string `json:"key" gorm:"default:'';not null;uniqueIndex"`
+	Value string `json:"value" gorm:"type:text;default:'';not null;"`
 	TimeModel
 }
