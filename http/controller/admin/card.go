@@ -214,3 +214,24 @@ func (ct *Card) BoundCounts(c *gin.Context) {
 	}
 	response.Success(c, res)
 }
+
+// Announcement 读取最新公告（管理员）。
+func (ct *Card) Announcement(c *gin.Context) {
+	response.Success(c, gin.H{"announcement": cardSvc().Announcement()})
+}
+
+// SaveAnnouncement 保存最新公告（管理员）。
+func (ct *Card) SaveAnnouncement(c *gin.Context) {
+	var f struct {
+		Announcement string `json:"announcement"`
+	}
+	if err := c.ShouldBindJSON(&f); err != nil {
+		response.Fail(c, 101, "参数错误")
+		return
+	}
+	if err := cardSvc().SaveAnnouncement(f.Announcement); err != nil {
+		response.Fail(c, 101, "保存失败")
+		return
+	}
+	response.Success(c, gin.H{"announcement": f.Announcement})
+}
