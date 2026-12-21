@@ -11,7 +11,10 @@ on:
       tag:
         description: '镜像版本标签（另推 latest）'
         required: false
-        default: 'v1.0.0'
+        default: 'v1.0.4'
+  push:
+    tags:
+      - 'v*'
 
 jobs:
   build:
