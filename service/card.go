@@ -27,7 +27,7 @@ type CardService struct{}
 const (
 	DefaultDeviceLimit = 5
 	CardRedeemWindow   = 180 * 24 * time.Hour // 卡密有效兑换期
-	ClearGrace         = 7 * 24 * time.Hour  // 断档清零宽限
+	ClearGrace         = 7 * 24 * time.Hour   // 断档清零宽限
 )
 
 var (
@@ -240,7 +240,7 @@ type GenerateResult struct {
 
 // Generate 批量生成卡密。count 上限 1000。
 func (s *CardService) Generate(cardType string, days, deviceDelta, count int, batch, note string) (*GenerateResult, error) {
-	if cardType != model.CardTypeTime && cardType != model.CardTypeDevice {
+	if cardType != model.CardTypeTime && cardType != model.CardTypeDevice && cardType != model.CardTypePermanent {
 		return nil, errors.New("卡类型不正确")
 	}
 	if cardType == model.CardTypeTime && days <= 0 {
@@ -248,6 +248,9 @@ func (s *CardService) Generate(cardType string, days, deviceDelta, count int, ba
 	}
 	if cardType == model.CardTypeDevice && deviceDelta <= 0 {
 		return nil, errors.New("扩容卡台数必须大于 0")
+	}
+	if cardType == model.CardTypePermanent {
+		days, deviceDelta = 0, 0 // 长期卡无面额：兑换后 expire_at=0、device_limit=0
 	}
 	if count <= 0 || count > 1000 {
 		return nil, errors.New("生成数量须在 1-1000 之间")
@@ -257,6 +260,8 @@ func (s *CardService) Generate(cardType string, days, deviceDelta, count int, ba
 		label := "时间卡"
 		if cardType == model.CardTypeDevice {
 			label = "扩容卡"
+		} else if cardType == model.CardTypePermanent {
+			label = "长期卡"
 		}
 		batch = now.Format("20060102") + "-" + label
 	}
@@ -454,7 +459,7 @@ func consumeCard(tx *gorm.DB, code string, userId uint, now time.Time) (*model.C
 	return c, nil
 }
 
-// RegisterByCard 卡密注册：只认时间卡，新账号默认 5 台。
+// RegisterByCard 卡密注册：认时间卡（默认 5 台）与长期卡（永久、不限台数）。
 func (s *CardService) RegisterByCard(code, username, password string) (*Receipt, error) {
 	username = strings.ToLower(strings.TrimSpace(username))
 	if !validUsername(username) {
@@ -468,7 +473,7 @@ func (s *CardService) RegisterByCard(code, username, password string) (*Receipt,
 	if err != nil {
 		return nil, err
 	}
-	if face.Type != model.CardTypeTime {
+	if face.Type != model.CardTypeTime && face.Type != model.CardTypePermanent {
 		return nil, ErrCardDeviceReg
 	}
 	if AllService.UserService.IsUsernameExistsLocal(username) {
@@ -488,11 +493,16 @@ func (s *CardService) RegisterByCard(code, username, password string) (*Receipt,
 			return err
 		}
 		isAdmin := false
+		expireAt := now.Add(time.Duration(face.Days) * 24 * time.Hour).Unix()
+		deviceLimit := DefaultDeviceLimit
+		if face.Type == model.CardTypePermanent {
+			expireAt, deviceLimit = 0, 0
+		}
 		u := &model.User{
 			Username: username, Nickname: username, Password: hash,
 			GroupId: 1, IsAdmin: &isAdmin, Status: model.COMMON_STATUS_ENABLE,
-			ExpireAt:    now.Add(time.Duration(face.Days) * 24 * time.Hour).Unix(),
-			DeviceLimit: DefaultDeviceLimit,
+			ExpireAt:    expireAt,
+			DeviceLimit: deviceLimit,
 		}
 		if err := tx.Create(u).Error; err != nil {
 			return err
@@ -538,7 +548,14 @@ func (s *CardService) RedeemByCard(code string, u *model.User) (*Receipt, error)
 		_ = face
 		updates := map[string]interface{}{}
 		cleared := false
-		if card.Type == model.CardTypeTime {
+		if card.Type == model.CardTypePermanent {
+			// 长期卡：到期改永久、台数改不限、恢复启用
+			cur.ExpireAt = 0
+			cur.DeviceLimit = 0
+			updates["expire_at"] = 0
+			updates["device_limit"] = 0
+			updates["status"] = model.COMMON_STATUS_ENABLE
+		} else if card.Type == model.CardTypeTime {
 			// 断档清零：过期超 7 天先清零回 5（豁免不清零）
 			if !exempt && cur.ExpireAt > 0 &&
 				now.Unix()-cur.ExpireAt > int64(ClearGrace/time.Second) &&
@@ -571,7 +588,7 @@ func (s *CardService) RedeemByCard(code string, u *model.User) (*Receipt, error)
 		if cleared {
 			s.blockOverLimit(tx, cur)
 		}
-		if card.Type == model.CardTypeDevice {
+		if card.Type == model.CardTypeDevice || card.Type == model.CardTypePermanent {
 			s.restoreBlocked(tx, cur)
 		}
 		msg := "兑换成功"
