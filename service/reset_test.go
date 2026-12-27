@@ -85,15 +85,15 @@ func TestResetSystem(t *testing.T) {
 		t.Fatalf("备份文件不存在: %v", err)
 	}
 
-	// 只剩 admin，密码仍可验证，状态恢复
+	// 只剩 admin，密码恢复初始密码 admin，状态恢复
 	var users []model.User
 	db.Find(&users)
 	if len(users) != 1 || users[0].Username != "admin" {
 		t.Fatalf("重置后用户=%+v", users)
 	}
-	ok, _, _ := utils.VerifyPassword(users[0].Password, "mysecret1")
+	ok, _, _ := utils.VerifyPassword(users[0].Password, "admin")
 	if !ok {
-		t.Fatal("admin 密码应保持不变")
+		t.Fatal("admin 密码应恢复为初始密码 admin")
 	}
 	if users[0].ExpireAt != 0 || users[0].DeviceLimit != 0 ||
 		users[0].Status != model.COMMON_STATUS_ENABLE || !*users[0].IsAdmin {

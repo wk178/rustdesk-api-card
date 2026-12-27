@@ -1,6 +1,6 @@
 package service
 
-// 重置系统（v1.1.0）：恢复原始状态，只留操作者 admin（密码不变）。
+// 重置系统（v1.1.0）：恢复原始状态，只留操作者 admin（密码恢复为初始密码）。
 // 重置前自动备份 SQLite 数据库到 data/backup-before-reset-YYYYMMDD-HHMMSS.db，
 // 备份失败中止、不删任何数据。服务器密钥对在 /data 卷里，不在此处处理。
 
@@ -73,9 +73,19 @@ func (s *CardService) ResetSystem(adminUser *model.User, password string) (strin
 				return err
 			}
 		}
-		// admin 恢复原始状态：密码不变，组回默认组、永久、不限台数、启用
+		// admin 恢复原始状态：密码恢复为初始密码（ADMIN_PASSWORD 环境变量，
+		// 未设则 "admin"），组回默认组、永久、不限台数、启用
+		initPwd := os.Getenv("ADMIN_PASSWORD")
+		if initPwd == "" {
+			initPwd = "admin"
+		}
+		hash, err := utils.EncryptPassword(initPwd)
+		if err != nil {
+			return err
+		}
 		isAdmin := true
 		return tx.Model(&model.User{}).Where("id = ?", cur.Id).Updates(map[string]interface{}{
+			"password":     hash,
 			"group_id":     def.Id,
 			"expire_at":    0,
 			"device_limit": 0,
