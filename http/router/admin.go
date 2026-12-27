@@ -51,6 +51,7 @@ func Init(g *gin.Engine) {
 	RustdeskCmdBind(adg)
 	CardBind(adg)
 	PayQrBind(adg)
+	SystemBind(adg)
 	DeviceGroupBind(adg)
 	//访问静态文件
 	//g.StaticFS("/upload", http.Dir(global.Config.Gin.ResourcesPath+"/upload"))
@@ -360,4 +361,11 @@ func PayQrBind(adg *gin.RouterGroup) {
 	aR.POST("/update", cont.Update)
 	aR.POST("/delete", cont.Delete)
 	aR.GET("/image/:id", cont.Image)
+}
+
+// SystemBind 重置系统（v1.1.0，仅管理员）
+func SystemBind(adg *gin.RouterGroup) {
+	cont := &admin.System{}
+	aR := adg.Group("/system").Use(middleware.AdminPrivilege())
+	aR.POST("/reset", cont.Reset)
 }

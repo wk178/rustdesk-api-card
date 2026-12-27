@@ -23,7 +23,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const DatabaseVersion = 269 // 卡密版二开 v1.0.9：269=卡密注册/续费按面额自动归类组（测试用户改名7天试用+补齐其它租期等组）
+const DatabaseVersion = 270 // 卡密版二开 v1.1.0：270=fork hbbs 打包进镜像（MUST_LOGIN）+ 初始密码 ADMIN_PASSWORD/默认 admin + 全新安装分组修复 + 重置系统
 
 // @title 管理系统API
 // @version 1.0
@@ -316,29 +316,11 @@ func Migrate(version uint) {
 	if err != nil {
 		global.Logger.Error("migrate err :=>", err)
 	}
-	// v1.0.8 种子：收款码导入原硬编码图、下载链接从问候语提取预填、
-	// 卡密兑换用户名快照存量补齐。均幂等，只在版本迁移时跑。
-	if err := service.AllService.CardService.EnsureCardGroups(); err != nil {
-		global.Logger.Error("ensure card groups err :=>", err)
-	}
-	if err := service.AllService.CardService.SeedPayQrs(); err != nil {
-		global.Logger.Error("seed pay qrs err :=>", err)
-	}
-	hello := global.Config.Admin.Hello
-	if hello == "" && global.Config.Admin.HelloFile != "" {
-		if b, err := os.ReadFile(global.Config.Admin.HelloFile); err == nil {
-			hello = string(b)
-		}
-	}
-	if err := service.AllService.CardService.SeedDownloadUrl(hello); err != nil {
-		global.Logger.Error("seed download url err :=>", err)
-	}
-	global.DB.Exec("UPDATE cards SET used_username = COALESCE((SELECT username FROM users WHERE users.id = cards.user_id), '') WHERE user_id > 0 AND (used_username = '' OR used_username IS NULL) AND EXISTS (SELECT 1 FROM users WHERE users.id = cards.user_id)")
-	global.DB.Create(&model.Version{Version: version})
-	//如果是初次则创建一个默认用户
+	// 首次安装先建默认组/共享组/admin，再跑种子：
+	// 否则 EnsureCardGroups 先建归类组，admin 会落入「7天试用」、默认组 id 不是 1。
 	var vc int64
 	global.DB.Model(&model.Version{}).Count(&vc)
-	if vc == 1 {
+	if vc == 0 {
 		localizer := global.Localizer("")
 		defaultGroup, _ := localizer.LocalizeMessage(&i18n.Message{
 			ID: "DefaultGroup",
@@ -364,18 +346,43 @@ func Migrate(version uint) {
 			Nickname: "Admin",
 			Status:   model.COMMON_STATUS_ENABLE,
 			IsAdmin:  &is_admin,
-			GroupId:  1,
+			GroupId:  group.Id,
 		}
 
-		// 生成随机密码
-		pwd := utils.RandomString(8)
-		global.Logger.Info("Admin Password Is: ", pwd)
+		// 初始密码：环境变量 ADMIN_PASSWORD 优先（不打印值），
+		// 未设置时默认 admin，登录后请尽快修改。
+		pwd := os.Getenv("ADMIN_PASSWORD")
+		if pwd != "" {
+			global.Logger.Info("Admin initial password from ADMIN_PASSWORD env")
+		} else {
+			pwd = "admin"
+			global.Logger.Info("Admin initial password is default: admin, please change it after login")
+		}
 		var err error
 		admin.Password, err = utils.EncryptPassword(pwd)
 		if err != nil {
-			global.Logger.Fatalf("failed to generate admin password: %v", err)
+			global.Logger.Fatalf("failed to encrypt admin password: %v", err)
 		}
 		global.DB.Create(admin)
 	}
+	// 种子：归类组补齐/改名、收款码导入原硬编码图、下载链接从问候语提取预填、
+	// 卡密兑换用户名快照存量补齐。均幂等，只在版本迁移时跑。
+	if err := service.AllService.CardService.EnsureCardGroups(); err != nil {
+		global.Logger.Error("ensure card groups err :=>", err)
+	}
+	if err := service.AllService.CardService.SeedPayQrs(); err != nil {
+		global.Logger.Error("seed pay qrs err :=>", err)
+	}
+	hello := global.Config.Admin.Hello
+	if hello == "" && global.Config.Admin.HelloFile != "" {
+		if b, err := os.ReadFile(global.Config.Admin.HelloFile); err == nil {
+			hello = string(b)
+		}
+	}
+	if err := service.AllService.CardService.SeedDownloadUrl(hello); err != nil {
+		global.Logger.Error("seed download url err :=>", err)
+	}
+	global.DB.Exec("UPDATE cards SET used_username = COALESCE((SELECT username FROM users WHERE users.id = cards.user_id), '') WHERE user_id > 0 AND (used_username = '' OR used_username IS NULL) AND EXISTS (SELECT 1 FROM users WHERE users.id = cards.user_id)")
+	global.DB.Create(&model.Version{Version: version})
 
 }

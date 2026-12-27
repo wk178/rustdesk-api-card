@@ -26,6 +26,10 @@ RUN CGO_ENABLED=1 go build -trimpath -o /out/apimain ./cmd \
  && cp -ar resources conf /out/
 
 # ---- s6 整合运行 ----
+# MUST_LOGIN 靠 fork 版 hbbs（lejianwen 版 1.1.14 支持，官方 1.1.16 不支持）：
+# 只从 lejianwen 镜像取 hbbs，hbbr/s6 保持官方。compose 写 MUST_LOGIN=Y 即生效，
+# 无需再挂载 hbbs-fork 文件。
+FROM lejianwen/rustdesk-server-s6:v0.1.2 AS fork
 FROM rustdesk/rustdesk-server-s6:latest AS server
 FROM alpine:3.20
 WORKDIR /app
@@ -36,7 +40,7 @@ COPY --from=server /etc/s6-overlay /etc/s6-overlay
 COPY --from=server /package /package
 COPY --from=server /usr/bin/healthcheck.sh /usr/bin/healthcheck.sh
 COPY --from=server /usr/bin/hbbr /usr/bin/hbbr
-COPY --from=server /usr/bin/hbbs /usr/bin/hbbs
+COPY --from=fork /usr/bin/hbbs /usr/bin/hbbs
 COPY --from=server /usr/bin/rustdesk-utils /usr/bin/rustdesk-utils
 COPY --from=server /command /command
 
