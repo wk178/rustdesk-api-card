@@ -369,3 +369,29 @@ func (ct *User) Register(c *gin.Context) {
 	}
 	responseLoginSuccess(c, u, ut.Token)
 }
+
+// SetDisabled 管理员禁用/启用用户。禁用踢全部 token，登录提示违规文案。
+func (ct *User) SetDisabled(c *gin.Context) {
+	var f struct {
+		Id       uint `json:"id"`
+		Disabled bool `json:"disabled"`
+	}
+	if err := c.ShouldBindJSON(&f); err != nil || f.Id == 0 {
+		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
+		return
+	}
+	target := service.AllService.UserService.InfoById(f.Id)
+	if target.Id == 0 {
+		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
+		return
+	}
+	var operator *model.User
+	if v, ok := c.Get("curUser"); ok {
+		operator, _ = v.(*model.User)
+	}
+	if err := service.AllService.UserService.SetUserDisabled(operator, target, f.Disabled); err != nil {
+		response.Fail(c, 101, err.Error())
+		return
+	}
+	response.Success(c, nil)
+}
