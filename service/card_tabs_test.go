@@ -51,8 +51,8 @@ func TestCardTabsDefaultsAndOrder(t *testing.T) {
 	if got := tabByKey(tabs, "query"); got.Name != "查询注册结果" || got.Content != DefaultQueryNotice {
 		t.Fatalf("query default mismatch: %+v", got)
 	}
-	// 公告内容默认空，前台显示「暂无公告」
-	if got := tabByKey(tabs, "announcement"); got.Name != "最新公告" || got.Content != "" {
+	// 公告默认文案同步现服务器最新内容
+	if got := tabByKey(tabs, "announcement"); got.Name != "最新公告" || got.Content != DefaultAnnouncement {
 		t.Fatalf("announcement default mismatch: %+v", got)
 	}
 }
@@ -95,8 +95,8 @@ func TestCardTabsSaveCustomAndFallback(t *testing.T) {
 	if got := tabByKey(tabs, "register"); got.Name != "新用户注册" || got.Content != DefaultRegisterNotice {
 		t.Fatalf("empty should fall back to default: %+v", got)
 	}
-	if got := tabByKey(tabs, "announcement"); got.Name != "最新公告" || got.Content != "" {
-		t.Fatalf("announcement empty should stay empty content: %+v", got)
+	if got := tabByKey(tabs, "announcement"); got.Name != "最新公告" || got.Content != DefaultAnnouncement {
+		t.Fatalf("announcement empty should fall back to default: %+v", got)
 	}
 }
 

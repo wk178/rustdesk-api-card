@@ -136,20 +136,6 @@ func (s *CardService) checkCapacity(u *model.User) error {
 	return nil
 }
 
-// Unbind 管理员解绑设备。
-func (s *CardService) Unbind(bindingId uint) error {
-	b := &model.DeviceBinding{}
-	DB.Where("id = ?", bindingId).First(b)
-	if b.Id == 0 {
-		return errors.New("绑定记录不存在")
-	}
-	err := DB.Model(b).Update("status", model.BindingStatusUnbound).Error
-	if err == nil {
-		s.log("unbind", b.UserId, 0, fmt.Sprintf("binding=%d device=%s", b.Id, b.DeviceId))
-	}
-	return err
-}
-
 func (s *CardService) Bindings(userId uint) []*model.DeviceBinding {
 	var res []*model.DeviceBinding
 	q := DB.Order("id desc")
