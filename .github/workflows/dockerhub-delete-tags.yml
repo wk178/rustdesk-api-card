@@ -5,37 +5,41 @@ jobs:
   delete-tags:
     runs-on: ubuntu-latest
     steps:
-      - name: Delete v1.1.2 and old v1.1.1 tags
+      - name: Delete v1.1.2 and old v1.1.1 tags via registry manifest delete
         env:
           DH_USER: ${{ secrets.DOCKERHUB_USERNAME }}
           DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
           python3 - <<'PY'
-          import json, os, urllib.request, urllib.error
-          def req(method, url, body=None, token=None):
-              data = json.dumps(body).encode() if body is not None else None
-              r = urllib.request.Request(url, data=data, method=method,
-                  headers={"Content-Type": "application/json",
-                           **({"Authorization": "JWT " + token} if token else {})})
+          import base64, json, os, urllib.request, urllib.error
+          repo = "wecker166/rustdesk-server-card"
+          basic = base64.b64encode(f"{os.environ['DH_USER']}:{os.environ['DH_TOKEN']}".encode()).decode()
+          def req(method, url, headers=None):
+              r = urllib.request.Request(url, method=method, headers=headers or {})
               try:
                   with urllib.request.urlopen(r, timeout=60) as resp:
-                      raw = resp.read()
-                      return resp.status, json.loads(raw) if raw else {}
+                      return resp.status, resp.headers, resp.read()
               except urllib.error.HTTPError as e:
-                  return e.code, {}
-          status, login = req("POST", "https://hub.docker.com/v2/users/login",
-                              {"username": os.environ["DH_USER"], "password": os.environ["DH_TOKEN"]})
-          print("login status", status)
-          token = login.get("token", "")
+                  return e.code, e.headers, e.read()
+          s, _, raw = req("GET",
+              f"https://auth.docker.io/token?service=registry.docker.io&scope=repository:{repo}:pull,push,delete",
+              {"Authorization": "Basic " + basic})
+          print("auth status", s)
+          token = json.loads(raw).get("token", "") if raw else ""
           if not token:
-              raise SystemExit("docker hub login failed, no token")
+              raise SystemExit("registry auth failed")
+          accept = "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json"
           for tag in ["v1.1.2", "v1.1.1"]:
-              s, _ = req("DELETE",
-                  f"https://hub.docker.com/v2/repositories/wecker166/rustdesk-server-card/tags/{tag}/",
-                  token=token)
-              print("delete", tag, "status", s)
-              if s not in (200, 202, 204, 404):
-                  raise SystemExit(f"delete {tag} failed status {s}")
-          s, tags = req("GET", "https://hub.docker.com/v2/repositories/wecker166/rustdesk-server-card/tags?page_size=100")
+              s, h, _ = req("HEAD", f"https://registry-1.docker.io/v2/{repo}/manifests/{tag}",
+                            {"Authorization": "Bearer " + token, "Accept": accept})
+              digest = h.get("Docker-Content-Digest", "")
+              print(tag, "head", s, "digest", digest[:19])
+              if s != 200 or not digest:
+                  continue
+              s, _, body = req("DELETE", f"https://registry-1.docker.io/v2/{repo}/manifests/{digest}",
+                               {"Authorization": "Bearer " + token})
+              print(tag, "manifest delete status", s, body[:200])
+          s, _, raw = req("GET", f"https://hub.docker.com/v2/repositories/{repo}/tags?page_size=100")
+          tags = json.loads(raw) if raw else {}
           print("tags now", [t["name"] for t in tags.get("results", [])])
           PY
