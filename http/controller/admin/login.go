@@ -78,12 +78,16 @@ func (ct *Login) Login(c *gin.Context) {
 		return
 	}
 
-	if service.AllService.UserService.IsManuallyDisabled(u) {
-		response.Fail(c, 101, service.ErrUserDisabled.Error())
-		return
-	}
 	if service.AllService.CardService.IsExpired(u, time.Now()) {
 		response.Fail(c, 101, service.ErrUserExpired.Error())
+		return
+	}
+	if !service.AllService.UserService.CheckUserEnable(u) {
+		if needCaptcha {
+			response.Fail(c, 110, response.TranslateMsg(c, "UserDisabled"))
+			return
+		}
+		response.Fail(c, 101, response.TranslateMsg(c, "UserDisabled"))
 		return
 	}
 

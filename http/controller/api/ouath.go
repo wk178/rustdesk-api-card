@@ -96,11 +96,8 @@ func (o *Oauth) OidcAuthQueryPre(c *gin.Context) (*model.User, *model.UserToken)
 	// 删除 OAuth 缓存
 	service.AllService.OauthService.DeleteOauthCache(q.Code)
 
-	if service.AllService.UserService.IsManuallyDisabled(u) {
-		response.Error(c, service.ErrUserDisabled.Error())
-		return nil, nil
-	}
-	if service.AllService.CardService.IsExpired(u, time.Now()) {
+	if service.AllService.CardService.IsExpired(u, time.Now()) ||
+		!service.AllService.UserService.CheckUserEnable(u) {
 		response.Error(c, service.ErrUserExpired.Error())
 		return nil, nil
 	}

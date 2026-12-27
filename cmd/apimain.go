@@ -23,7 +23,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const DatabaseVersion = 271 // 卡密版二开 v1.1.2：271=users.manually_disabled 手动禁用标记列（270=v1.1.0 fork hbbs 打包+初始密码+分组修复+重置系统）
+const DatabaseVersion = 271 // 卡密版二开：271=保留 users.manually_disabled 列迁移（生产已271，不降版；270=v1.1.0 fork hbbs 打包+初始密码+分组修复+重置系统）
 
 // @title 管理系统API
 // @version 1.0

@@ -64,12 +64,12 @@ func (l *Login) Login(c *gin.Context) {
 		return
 	}
 
-	if service.AllService.UserService.IsManuallyDisabled(u) {
-		response.Error(c, service.ErrUserDisabled.Error())
-		return
-	}
 	if service.AllService.CardService.IsExpired(u, time.Now()) {
 		response.Error(c, service.ErrUserExpired.Error())
+		return
+	}
+	if !service.AllService.UserService.CheckUserEnable(u) {
+		response.Error(c, response.TranslateMsg(c, "UserDisabled"))
 		return
 	}
 	// 卡密版：新设备绑定上限校验

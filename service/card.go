@@ -560,9 +560,7 @@ func (s *CardService) RedeemByCard(code string, u *model.User) (*Receipt, error)
 			cur.DeviceLimit = 0
 			updates["expire_at"] = 0
 			updates["device_limit"] = 0
-			if !cur.ManuallyDisabled {
-				updates["status"] = model.COMMON_STATUS_ENABLE
-			}
+			updates["status"] = model.COMMON_STATUS_ENABLE
 		} else if card.Type == model.CardTypeTime {
 			// 断档清零：过期超 7 天先清零回 5（豁免不清零）
 			if !exempt && cur.ExpireAt > 0 &&
@@ -578,9 +576,7 @@ func (s *CardService) RedeemByCard(code string, u *model.User) (*Receipt, error)
 			}
 			cur.ExpireAt = base.Add(time.Duration(card.Days) * 24 * time.Hour).Unix()
 			updates["expire_at"] = cur.ExpireAt
-			if !cur.ManuallyDisabled {
-				updates["status"] = model.COMMON_STATUS_ENABLE // 续费恢复启用（手动禁用不解除）
-			}
+			updates["status"] = model.COMMON_STATUS_ENABLE // 续费恢复启用
 		} else {
 			// 扩容卡：只加台数，不改到期/状态（过期兑扩容账号仍停用）
 			if cur.DeviceLimit == 0 && !exempt {
@@ -666,11 +662,10 @@ func (s *CardService) BatchRenew(ids []uint, days int) (int, error) {
 		if u.ExpireAt > now.Unix() {
 			base = time.Unix(u.ExpireAt, 0)
 		}
-		upd := map[string]interface{}{"expire_at": base.Add(time.Duration(days) * 24 * time.Hour).Unix()}
-		if !u.ManuallyDisabled {
-			upd["status"] = model.COMMON_STATUS_ENABLE
-		}
-		DB.Model(&model.User{}).Where("id = ?", id).Updates(upd)
+		DB.Model(&model.User{}).Where("id = ?", id).Updates(map[string]interface{}{
+			"expire_at": base.Add(time.Duration(days) * 24 * time.Hour).Unix(),
+			"status":    model.COMMON_STATUS_ENABLE,
+		})
 		n++
 	}
 	s.log("batch_renew", 0, 0, fmt.Sprintf("ids=%v days=%d affected=%d", ids, days, n))
@@ -687,12 +682,8 @@ func (s *CardService) BatchSetStatus(ids []uint, status model.StatusCode) int {
 		if status == model.COMMON_STATUS_DISABLED && s.IsExempt(u) {
 			continue // 豁免不批量禁用
 		}
-		DB.Model(&model.User{}).Where("id = ?", id).Updates(map[string]interface{}{
-			"status": status, "manually_disabled": status == model.COMMON_STATUS_DISABLED,
-		})
-		if status == model.COMMON_STATUS_DISABLED {
-			AllService.UserService.FlushToken(u)
-		}
+		// 禁用不删 token：保留在库里，页面不显示；重新启用后未过期的仍可用。
+		DB.Model(&model.User{}).Where("id = ?", id).Update("status", status)
 		n++
 	}
 	s.log("batch_status", 0, 0, fmt.Sprintf("ids=%v status=%d affected=%d", ids, status, n))

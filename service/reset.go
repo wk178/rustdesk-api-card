@@ -85,13 +85,12 @@ func (s *CardService) ResetSystem(adminUser *model.User, password string) (strin
 		}
 		isAdmin := true
 		return tx.Model(&model.User{}).Where("id = ?", cur.Id).Updates(map[string]interface{}{
-			"password":          hash,
-			"group_id":          def.Id,
-			"expire_at":         0,
-			"device_limit":      0,
-			"status":            model.COMMON_STATUS_ENABLE,
-			"manually_disabled": false,
-			"is_admin":          &isAdmin,
+			"password":     hash,
+			"group_id":     def.Id,
+			"expire_at":    0,
+			"device_limit": 0,
+			"status":       model.COMMON_STATUS_ENABLE,
+			"is_admin":     &isAdmin,
 		}).Error
 	})
 	if err != nil {

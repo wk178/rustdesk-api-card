@@ -15,8 +15,6 @@ type User struct {
 	// 卡密版新增：ExpireAt 到期时间戳，0=永久；DeviceLimit 设备上限，默认5，0=不限
 	ExpireAt    int64 `json:"expire_at" gorm:"default:0;not null;index"`
 	DeviceLimit int   `json:"device_limit" gorm:"default:5;not null;"`
-	// ManuallyDisabled 管理员手动禁用标记，与到期禁用区分：续费不解除，须管理员启用
-	ManuallyDisabled bool `json:"manually_disabled" gorm:"default:0;not null;"`
 	TimeModel
 }
 
