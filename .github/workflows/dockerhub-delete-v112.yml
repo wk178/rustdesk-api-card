@@ -1,0 +1,33 @@
+name: dockerhub-delete-v112
+on:
+  workflow_dispatch:
+jobs:
+  delete-tag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete v1.1.2 tag via Hub API
+        env:
+          DH_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          python3 - <<'PYEOF'
+          import json, os, urllib.request, urllib.error
+          repo="wecker166/rustdesk-server-card"; tag="v1.1.2"
+          def req(method,url,body=None,headers=None):
+              data=json.dumps(body).encode() if body is not None else None
+              r=urllib.request.Request(url,data=data,method=method,headers=headers or {})
+              try:
+                  with urllib.request.urlopen(r,timeout=60) as resp: return resp.status, resp.read()
+              except urllib.error.HTTPError as e: return e.code, e.read()
+          s,raw=req("POST","https://hub.docker.com/v2/users/login/",
+              {"username":os.environ["DH_USER"],"password":os.environ["DH_TOKEN"]},
+              {"Content-Type":"application/json"})
+          print("login status",s)
+          jwt=json.loads(raw).get("token","") if s==200 else ""
+          if not jwt: raise SystemExit("hub login failed")
+          s,raw=req("DELETE",f"https://hub.docker.com/v2/repositories/{repo}/tags/{tag}/",
+              headers={"Authorization":"JWT "+jwt})
+          print("delete",tag,"status",s)
+          if s not in (200,202,204): raise SystemExit(f"delete failed {s}")
+          print("DELETE_OK")
+          PYEOF
