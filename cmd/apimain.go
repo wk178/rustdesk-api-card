@@ -23,7 +23,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const DatabaseVersion = 267 // 卡密版二开：cards/device_bindings/card_logs + users.expire_at/device_limit
+const DatabaseVersion = 268 // 卡密版二开 v1.0.8：268=token来源/主机名/IP/平台/最近使用 + login_logs.hostname + pay_qrs 收款码 + cards.used_username 快照
 
 // @title 管理系统API
 // @version 1.0
@@ -311,10 +311,26 @@ func Migrate(version uint) {
 		&model.DeviceBinding{},
 		&model.CardLog{},
 		&model.Setting{},
+		&model.PayQr{},
 	)
 	if err != nil {
 		global.Logger.Error("migrate err :=>", err)
 	}
+	// v1.0.8 种子：收款码导入原硬编码图、下载链接从问候语提取预填、
+	// 卡密兑换用户名快照存量补齐。均幂等，只在版本迁移时跑。
+	if err := service.AllService.CardService.SeedPayQrs(); err != nil {
+		global.Logger.Error("seed pay qrs err :=>", err)
+	}
+	hello := global.Config.Admin.Hello
+	if hello == "" && global.Config.Admin.HelloFile != "" {
+		if b, err := os.ReadFile(global.Config.Admin.HelloFile); err == nil {
+			hello = string(b)
+		}
+	}
+	if err := service.AllService.CardService.SeedDownloadUrl(hello); err != nil {
+		global.Logger.Error("seed download url err :=>", err)
+	}
+	global.DB.Exec("UPDATE cards SET used_username = (SELECT username FROM users WHERE users.id = cards.user_id) WHERE user_id > 0 AND (used_username = '' OR used_username IS NULL)")
 	global.DB.Create(&model.Version{Version: version})
 	//如果是初次则创建一个默认用户
 	var vc int64

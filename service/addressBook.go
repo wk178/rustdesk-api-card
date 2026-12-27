@@ -279,12 +279,19 @@ func (s *AddressBookService) UpdateCollection(t *model.AddressBookCollection) er
 }
 
 func (s *AddressBookService) DeleteCollection(t *model.AddressBookCollection) error {
-	//删除集合下的所有规则、地址簿，再删除集合
-	tx := DB.Begin()
-	tx.Where("collection_id = ?", t.Id).Delete(&model.AddressBookCollectionRule{})
-	tx.Where("collection_id = ?", t.Id).Delete(&model.AddressBook{})
-	tx.Delete(t)
-	return tx.Commit().Error
+	//删除集合下的所有规则、地址簿条目、标签，再删除集合（v1.0.8 补标签）
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("collection_id = ?", t.Id).Delete(&model.AddressBookCollectionRule{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("collection_id = ?", t.Id).Delete(&model.AddressBook{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("collection_id = ?", t.Id).Delete(&model.Tag{}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&model.AddressBookCollection{}, t.Id).Error
+	})
 }
 
 func (s *AddressBookService) RuleInfoById(u uint) *model.AddressBookCollectionRule {

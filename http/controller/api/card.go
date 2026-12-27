@@ -215,3 +215,44 @@ func (ct *Card) QueryResult(c *gin.Context) {
 	}
 	response.Success(c, receipt)
 }
+
+// PayQrs 公开收款码列表（v1.0.8）：只暴露启用码，同渠道全部按排序展示。
+func (ct *Card) PayQrs(c *gin.Context) {
+	qs := service.AllService.CardService.PayQrPublicList()
+	list := make([]gin.H, 0, len(qs))
+	for _, q := range qs {
+		list = append(list, gin.H{
+			"id": q.Id, "name": q.Name, "channel": q.Channel, "sort": q.Sort,
+			"image_url": service.PayQrImageUrl(q, false),
+		})
+	}
+	response.Success(c, gin.H{"list": list})
+}
+
+// PayQrImage 公开收款码图片：只给启用码，ETag 缓存。
+func (ct *Card) PayQrImage(c *gin.Context) {
+	id := 0
+	for _, ch := range c.Param("id") {
+		if ch < '0' || ch > '9' {
+			break
+		}
+		id = id*10 + int(ch-'0')
+	}
+	q := service.AllService.CardService.PayQrInfo(uint(id))
+	if q.Id == 0 || !q.Enabled || len(q.Image) == 0 {
+		c.Status(404)
+		return
+	}
+	etag := `"` + q.ImageHash + `"`
+	c.Header("ETag", etag)
+	c.Header("Cache-Control", "public, max-age=86400")
+	if c.GetHeader("If-None-Match") == etag {
+		c.Status(304)
+		return
+	}
+	ct2 := q.ImageType
+	if ct2 == "" {
+		ct2 = "image/png"
+	}
+	c.Data(200, ct2, q.Image)
+}

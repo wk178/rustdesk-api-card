@@ -50,6 +50,7 @@ func Init(g *gin.Engine) {
 
 	RustdeskCmdBind(adg)
 	CardBind(adg)
+	PayQrBind(adg)
 	DeviceGroupBind(adg)
 	//访问静态文件
 	//g.StaticFS("/upload", http.Dir(global.Config.Gin.ResourcesPath+"/upload"))
@@ -348,4 +349,15 @@ func CardBind(adg *gin.RouterGroup) {
 	aR.POST("/announcement", cont.SaveAnnouncement)
 	aR.GET("/tabs", cont.Tabs)
 	aR.POST("/tabs", cont.SaveTabs)
+}
+
+// PayQrBind 收款码管理（v1.0.8，仅管理员）
+func PayQrBind(adg *gin.RouterGroup) {
+	cont := &admin.PayQr{}
+	aR := adg.Group("/pay_qr").Use(middleware.AdminPrivilege())
+	aR.GET("/list", cont.List)
+	aR.POST("/create", cont.Create)
+	aR.POST("/update", cont.Update)
+	aR.POST("/delete", cont.Delete)
+	aR.GET("/image/:id", cont.Image)
 }

@@ -7,7 +7,6 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"os"
-	"strings"
 )
 
 type Config struct {
@@ -88,8 +87,8 @@ func (co *Config) AdminConfig(c *gin.Context) {
 		}
 	}
 
-	//replace {{username}} to username
-	hello = strings.Replace(hello, "{{username}}", u.Username, -1)
+	// 问候语渲染：用户名 + 可编辑下载链接（v1.0.8，只在登录后显示）
+	hello = service.RenderHello(hello, u.Username, service.AllService.CardService.DownloadUrl())
 	response.Success(c, &gin.H{
 		"title": global.Config.Admin.Title,
 		"hello": hello,

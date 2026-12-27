@@ -5,6 +5,7 @@ type LoginLog struct {
 	UserId      uint   `json:"user_id" gorm:"default:0;not null;"`
 	Client      string `json:"client"` //webadmin,webclient,app,
 	DeviceId    string `json:"device_id"`
+	Hostname    string `json:"hostname" gorm:"default:'';not null;"`
 	Uuid        string `json:"uuid"`
 	Ip          string `json:"ip"`
 	Type        string `json:"type"`     //account,oauth

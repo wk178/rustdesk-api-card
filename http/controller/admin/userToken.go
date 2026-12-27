@@ -36,7 +36,7 @@ func (ct *UserToken) List(c *gin.Context) {
 		if query.UserId > 0 {
 			tx.Where("user_id = ?", query.UserId)
 		}
-		tx.Order("id desc")
+		tx.Order("created_at desc, id desc")
 	})
 	response.Success(c, res)
 }

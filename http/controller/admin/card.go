@@ -238,21 +238,30 @@ func (ct *Card) SaveAnnouncement(c *gin.Context) {
 
 // Tabs 读取卡密兑换中心标签页文案（管理员，含默认值供恢复默认）。
 func (ct *Card) Tabs(c *gin.Context) {
-	response.Success(c, gin.H{"tabs": cardSvc().CardTabs()})
+	response.Success(c, gin.H{"tabs": cardSvc().CardTabs(), "download_url": cardSvc().DownloadUrl()})
 }
 
 // SaveTabs 保存标签页文案（管理员）：名称/内容留空回落默认，公告内容留空保持空。
 func (ct *Card) SaveTabs(c *gin.Context) {
 	var f struct {
-		Tabs []service.CardTab `json:"tabs"`
+		Tabs        []service.CardTab `json:"tabs"`
+		DownloadUrl *string           `json:"download_url"`
 	}
 	if err := c.ShouldBindJSON(&f); err != nil {
 		response.Fail(c, 101, "参数错误")
 		return
 	}
-	if err := cardSvc().SaveCardTabs(f.Tabs); err != nil {
-		response.Fail(c, 101, err.Error())
-		return
+	if f.DownloadUrl != nil {
+		if err := cardSvc().SaveDownloadUrl(*f.DownloadUrl); err != nil {
+			response.Fail(c, 101, err.Error())
+			return
+		}
 	}
-	response.Success(c, gin.H{"tabs": cardSvc().CardTabs()})
+	if len(f.Tabs) > 0 {
+		if err := cardSvc().SaveCardTabs(f.Tabs); err != nil {
+			response.Fail(c, 101, err.Error())
+			return
+		}
+	}
+	response.Success(c, gin.H{"tabs": cardSvc().CardTabs(), "download_url": cardSvc().DownloadUrl()})
 }

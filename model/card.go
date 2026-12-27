@@ -14,18 +14,19 @@ const (
 
 type Card struct {
 	IdModel
-	CodeHash    string `json:"-" gorm:"default:'';not null;uniqueIndex"`
-	CodeMasked  string `json:"code_masked" gorm:"default:'';not null;"` // RD-XXXX-****-****-XXXX 仅供列表识别
-	Type        string `json:"type" gorm:"default:'time';not null;index"`
-	Days        int    `json:"days" gorm:"default:0;not null;"`
-	DeviceDelta int    `json:"device_delta" gorm:"default:0;not null;"`
-	Status      string `json:"status" gorm:"default:'unused';not null;index"`
-	Batch       string `json:"batch" gorm:"default:'';not null;index"`
-	UserId      uint   `json:"user_id" gorm:"default:0;not null;index"`    // 兑换绑定账号
-	Username    string `json:"username,omitempty" gorm:"-"`                // 列表填充，不入库
-	ExpiresAt   int64  `json:"expires_at" gorm:"default:0;not null;index"` // 兑换截止=生成+180天
-	UsedAt      int64  `json:"used_at" gorm:"default:0;not null;"`
-	Note        string `json:"note" gorm:"default:'';not null;"`
+	CodeHash     string `json:"-" gorm:"default:'';not null;uniqueIndex"`
+	CodeMasked   string `json:"code_masked" gorm:"default:'';not null;"` // RD-XXXX-****-****-XXXX 仅供列表识别
+	Type         string `json:"type" gorm:"default:'time';not null;index"`
+	Days         int    `json:"days" gorm:"default:0;not null;"`
+	DeviceDelta  int    `json:"device_delta" gorm:"default:0;not null;"`
+	Status       string `json:"status" gorm:"default:'unused';not null;index"`
+	Batch        string `json:"batch" gorm:"default:'';not null;index"`
+	UserId       uint   `json:"user_id" gorm:"default:0;not null;index"`    // 兑换绑定账号
+	Username     string `json:"username,omitempty" gorm:"-"`                // 列表填充，不入库
+	UsedUsername string `json:"used_username" gorm:"default:'';not null;"`  // 兑换用户名快照：删用户后保留查账
+	ExpiresAt    int64  `json:"expires_at" gorm:"default:0;not null;index"` // 兑换截止=生成+180天
+	UsedAt       int64  `json:"used_at" gorm:"default:0;not null;"`
+	Note         string `json:"note" gorm:"default:'';not null;"`
 	TimeModel
 }
 

@@ -93,23 +93,41 @@ func (us *UserService) GenerateToken(u *model.User) string {
 	return utils.Md5(u.Username + time.Now().String())
 }
 
-// Login 登录
-func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserToken {
-	token := us.GenerateToken(u)
+// Login 登录。网页后台同用户只保留最新 token；客户端按设备 UUID
+// 每台各保留最新 token，多台自动登录同一账号互不踢下线。
+func (us *UserService) Login(u *model.User, llog *model.LoginLog) (*model.UserToken, error) {
+	source := tokenSource(llog.Client)
+	now := time.Now()
 	ut := &model.UserToken{
 		UserId:     u.Id,
-		Token:      token,
+		Source:     source,
+		Token:      us.GenerateToken(u),
 		DeviceUuid: llog.Uuid,
 		DeviceId:   llog.DeviceId,
+		Hostname:   llog.Hostname,
+		Ip:         llog.Ip,
+		Platform:   llog.Platform,
 		ExpiredAt:  us.UserTokenExpireTimestamp(),
+		LastUsedAt: now.Unix(),
 	}
-	DB.Create(ut)
-	llog.UserTokenId = ut.UserId
-	DB.Create(llog)
+	err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := deleteReplacedTokens(tx, u.Id, source, llog.Uuid, llog.DeviceId); err != nil {
+			return err
+		}
+		if err := tx.Create(ut).Error; err != nil {
+			return err
+		}
+		llog.UserTokenId = ut.Id
+		return tx.Create(llog).Error
+	})
+	if err != nil {
+		Logger.Errorf("login create token failed: %v", err)
+		return nil, err
+	}
 	if llog.Uuid != "" {
 		AllService.PeerService.UuidBindUserId(llog.DeviceId, llog.Uuid, u.Id)
 	}
-	return ut
+	return ut, nil
 }
 
 // CurUser 获取当前用户
@@ -167,7 +185,7 @@ func (us *UserService) CheckUserEnable(u *model.User) bool {
 	if u.Status != model.COMMON_STATUS_ENABLE {
 		return false
 	}
-	if AllService != nil && AllService.CardService != nil && AllService.CardService.IsExpired(u, time.Now()) {
+	if AllService != nil && AllService.CardService.IsExpired(u, time.Now()) {
 		return false
 	}
 	return true
@@ -212,45 +230,58 @@ func (us *UserService) Logout(u *model.User, token string) error {
 	return nil
 }
 
-// Delete 删除用户和oauth信息
+// Delete 删除用户（v1.0.8 连带清理，防 ID 复用串数据）：
+// 真删 token、登录日志、设备绑定、地址簿条目、地址簿名称/规则、标签、
+// 分享记录、第三方登录绑定；设备只解除归属不删；
+// 卡密记录与卡密日志保留，只清 user_id 并存兑换用户名快照（防已用卡重注册）。
 func (us *UserService) Delete(u *model.User) error {
 	userCount := us.getAdminUserCount()
 	if userCount <= 1 && us.IsAdmin(u) {
 		return errors.New("The last admin user cannot be deleted")
 	}
-	tx := DB.Begin()
-	// 删除用户
-	if err := tx.Delete(u).Error; err != nil {
-		tx.Rollback()
-		return err
-	}
-	// 删除关联的 OAuth 信息
-	if err := tx.Where("user_id = ?", u.Id).Delete(&model.UserThird{}).Error; err != nil {
-		tx.Rollback()
-		return err
-	}
-	//  删除关联的ab
-	if err := tx.Where("user_id = ?", u.Id).Delete(&model.AddressBook{}).Error; err != nil {
-		tx.Rollback()
-		return err
-	}
-	//  删除关联的abc
-	if err := tx.Where("user_id = ?", u.Id).Delete(&model.AddressBookCollection{}).Error; err != nil {
-		tx.Rollback()
-		return err
-	}
-	//  删除关联的abcr
-	if err := tx.Where("user_id = ?", u.Id).Delete(&model.AddressBookCollectionRule{}).Error; err != nil {
-		tx.Rollback()
-		return err
-	}
-	tx.Commit()
-	// 删除关联的peer
-	if err := AllService.PeerService.EraseUserId(u.Id); err != nil {
-		Logger.Warn("User deleted successfully, but failed to unlink peer.")
-		return nil
-	}
-	return nil
+	uid := u.Id
+	return DB.Transaction(func(tx *gorm.DB) error {
+		// 卡密：保留记录，清引用，补用户名快照
+		if err := tx.Model(&model.Card{}).Where("user_id = ? AND used_username = ''", uid).
+			Update("used_username", u.Username).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&model.Card{}).Where("user_id = ?", uid).
+			Update("user_id", 0).Error; err != nil {
+			return err
+		}
+		if err := tx.Model(&model.CardLog{}).Where("user_id = ?", uid).
+			Update("user_id", 0).Error; err != nil {
+			return err
+		}
+		deletes := []interface{}{
+			&model.UserToken{},
+			&model.LoginLog{},
+			&model.DeviceBinding{},
+			&model.AddressBook{},
+			&model.AddressBookCollection{},
+			&model.AddressBookCollectionRule{},
+			&model.Tag{},
+			&model.ShareRecord{},
+			&model.UserThird{},
+		}
+		for _, m := range deletes {
+			if err := tx.Where("user_id = ?", uid).Delete(m).Error; err != nil {
+				return err
+			}
+		}
+		// 指向该用户的个人分享规则一并删，防 ID 复用后误授权
+		if err := tx.Where("type = ? AND to_id = ?", model.ShareAddressBookRuleTypePersonal, uid).
+			Delete(&model.AddressBookCollectionRule{}).Error; err != nil {
+			return err
+		}
+		// 设备只解除归属
+		if err := tx.Model(&model.Peer{}).Where("user_id = ?", uid).
+			Update("user_id", 0).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&model.User{}, uid).Error
+	})
 }
 
 // Update 更新
@@ -404,7 +435,7 @@ func (us *UserService) UserThirdInfo(userId uint, op string) *model.UserThird {
 // FindLatestUserIdFromLoginLogByUuid 根据uuid和设备id查找最后登录的用户id
 func (us *UserService) FindLatestUserIdFromLoginLogByUuid(uuid string, deviceId string) uint {
 	llog := &model.LoginLog{}
-	DB.Where("uuid = ? and device_id = ?", uuid, deviceId).Order("id desc").First(llog)
+	DB.Where("uuid = ? and device_id = ?", uuid, deviceId).Order("created_at desc, id desc").First(llog)
 	return llog.UserId
 }
 
@@ -448,16 +479,44 @@ func (us *UserService) Register(username string, email string, password string, 
 }
 
 func (us *UserService) TokenList(page uint, size uint, f func(tx *gorm.DB)) *model.UserTokenList {
+	// 打开列表前先清理可用用户的过期/重复 token；已删除/禁用/到期用户的
+	// token 保留在库里，但不在页面显示，页面只剩当前有效登录。
+	now := time.Now()
+	us.CleanupUserTokens(now)
+	if page == 0 {
+		page = 1
+	}
+	if size == 0 {
+		size = 10
+	}
 	res := &model.UserTokenList{}
 	res.Page = int64(page)
 	res.PageSize = int64(size)
-	tx := DB.Model(&model.UserToken{})
+	tx := DB.Model(&model.UserToken{}).Order("created_at desc, id desc")
 	if f != nil {
 		f(tx)
 	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, size))
-	tx.Find(&res.UserTokens)
+	var all []model.UserToken
+	tx.Find(&all)
+	userById := loadUsersById()
+	valid := make([]model.UserToken, 0, len(all))
+	for _, ut := range all {
+		if ut.Token == "" || ut.ExpiredAt <= now.Unix() || !tokenUserUsable(userById[ut.UserId], now) {
+			continue
+		}
+		valid = append(valid, ut)
+	}
+	res.Total = int64(len(valid))
+	start := int(page-1) * int(size)
+	if start > len(valid) {
+		start = len(valid)
+	}
+	end := start + int(size)
+	if end > len(valid) {
+		end = len(valid)
+	}
+	res.UserTokens = valid[start:end]
+	enrichTokenHostnames(res.UserTokens)
 	return res
 }
 
@@ -504,12 +563,23 @@ func (us *UserService) UserTokenExpireTimestamp() int64 {
 
 func (us *UserService) RefreshAccessToken(ut *model.UserToken) {
 	ut.ExpiredAt = us.UserTokenExpireTimestamp()
-	DB.Model(ut).Update("expired_at", ut.ExpiredAt)
+	ut.LastUsedAt = time.Now().Unix()
+	DB.Model(ut).Updates(map[string]interface{}{
+		"expired_at":   ut.ExpiredAt,
+		"last_used_at": ut.LastUsedAt,
+	})
 }
 
 func (us *UserService) AutoRefreshAccessToken(ut *model.UserToken) {
-	if ut.ExpiredAt-time.Now().Unix() < Config.App.TokenExpire.Milliseconds()/3000 {
+	now := time.Now().Unix()
+	if ut.ExpiredAt-now < Config.App.TokenExpire.Milliseconds()/3000 {
 		us.RefreshAccessToken(ut)
+		return
+	}
+	// 最近使用时间最多每 5 分钟写一次，避免每个请求都写库。
+	if now-ut.LastUsedAt >= 300 {
+		ut.LastUsedAt = now
+		DB.Model(ut).Update("last_used_at", now)
 	}
 }
 

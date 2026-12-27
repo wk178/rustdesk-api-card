@@ -49,7 +49,22 @@ func New(c *config.Config, g *gorm.DB, l *log.Logger, j *jwt.Jwt, lo lock.Locker
 	Logger = l
 	Jwt = j
 	Lock = lo
-	AllService = new(Service)
+	AllService = &Service{
+		UserService:        &UserService{},
+		AddressBookService: &AddressBookService{},
+		TagService:         &TagService{},
+		PeerService:        &PeerService{},
+		GroupService:       &GroupService{},
+		OauthService:       &OauthService{},
+		LoginLogService:    &LoginLogService{},
+		AuditService:       &AuditService{},
+		ShareRecordService: &ShareRecordService{},
+		ServerCmdService:   &ServerCmdService{},
+		LdapService:        &LdapService{},
+		AppService:         &AppService{},
+		CardService:        &CardService{},
+	}
+	registerGapFillCallbacks(g)
 	return AllService
 }
 

@@ -35,7 +35,7 @@ func (ct *LoginLog) List(c *gin.Context) {
 	u := service.AllService.UserService.CurUser(c)
 	res := service.AllService.LoginLogService.List(query.Page, query.PageSize, func(tx *gorm.DB) {
 		tx.Where("user_id = ? and is_deleted = ?", u.Id, model.IsDeletedNo)
-		tx.Order("id desc")
+		tx.Order("created_at desc, id desc")
 	})
 	response.Success(c, res)
 }

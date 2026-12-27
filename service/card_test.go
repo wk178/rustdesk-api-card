@@ -121,7 +121,7 @@ func TestCardFullFlow(t *testing.T) {
 		t.Fatalf("renew expire=%d want %d", r.ExpireAt, before+30*86400)
 	}
 
-	// 到期禁用+令牌失效：把到期改到过去，造一个令牌，跑定时任务
+	// 到期禁用但不删令牌：把到期改到过去，造一个令牌，跑定时任务
 	DB.Create(&model.UserToken{UserId: u.Id, Token: "tok-test", ExpiredAt: time.Now().Add(time.Hour).Unix()})
 	DB.Model(&model.User{}).Where("id = ?", u.Id).
 		Update("expire_at", time.Now().Add(-time.Hour).Unix())
@@ -132,8 +132,11 @@ func TestCardFullFlow(t *testing.T) {
 	}
 	var tokCount int64
 	DB.Model(&model.UserToken{}).Where("user_id = ?", u.Id).Count(&tokCount)
-	if tokCount != 0 {
-		t.Fatalf("tokens=%d want 0", tokCount)
+	if tokCount != 1 {
+		t.Fatalf("tokens=%d want 1 retained", tokCount)
+	}
+	if res := AllService.UserService.TokenList(1, 100, func(tx *gorm.DB) { tx.Where("user_id = ?", u.Id) }); res.Total != 0 {
+		t.Fatalf("expired user tokens in list=%d want 0", res.Total)
 	}
 	if AllService.UserService.CheckUserEnable(u) {
 		t.Fatal("expired user still enabled")

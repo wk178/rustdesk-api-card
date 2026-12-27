@@ -1,6 +1,8 @@
 package service
 
 import (
+	"encoding/json"
+
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"gorm.io/gorm"
 )
@@ -88,8 +90,44 @@ func (s *TagService) Create(u *model.Tag) error {
 	res := DB.Create(u).Error
 	return res
 }
+
+// Delete 删标签（v1.0.8）：连带清该用户该地址簿下条目 JSON 里的同名标签，不碰别人。
 func (s *TagService) Delete(u *model.Tag) error {
-	return DB.Delete(u).Error
+	tag := s.InfoById(u.Id)
+	if tag.Id == 0 {
+		return DB.Delete(u).Error
+	}
+	return DB.Transaction(func(tx *gorm.DB) error {
+		var abs []model.AddressBook
+		if err := tx.Where("user_id = ? AND collection_id = ?", tag.UserId, tag.CollectionId).
+			Find(&abs).Error; err != nil {
+			return err
+		}
+		for i := range abs {
+			var names []string
+			if err := json.Unmarshal([]byte(abs[i].Tags.String()), &names); err != nil {
+				continue
+			}
+			kept := names[:0]
+			changed := false
+			for _, n := range names {
+				if n == tag.Name {
+					changed = true
+					continue
+				}
+				kept = append(kept, n)
+			}
+			if !changed {
+				continue
+			}
+			b, _ := json.Marshal(kept)
+			if err := tx.Model(&model.AddressBook{}).Where("row_id = ?", abs[i].RowId).
+				Update("tags", string(b)).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Delete(&model.Tag{}, tag.Id).Error
+	})
 }
 
 // Update 更新

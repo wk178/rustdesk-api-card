@@ -19,7 +19,7 @@ func (srs *ShareRecordService) List(page, pageSize uint, where func(tx *gorm.DB)
 	res = &model.ShareRecordList{}
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
-	tx := DB.Model(&model.ShareRecord{})
+	tx := DB.Model(&model.ShareRecord{}).Order("created_at desc, id desc")
 	if where != nil {
 		where(tx)
 	}

@@ -77,6 +77,8 @@ func ApiInit(g *gin.Engine) {
 		// 卡密版二开：客户卡密注册/兑换公开接口
 		cd := &api.Card{}
 		frg.GET("/card/notice", cd.Notice)
+		frg.GET("/card/pay-qrs", cd.PayQrs)
+		frg.GET("/card/pay-qr/image/:id", cd.PayQrImage)
 		frg.GET("/card/captcha", cd.Captcha)
 		frg.GET("/card/username-check", cd.UsernameCheck)
 		frg.POST("/card/check", cd.Check)

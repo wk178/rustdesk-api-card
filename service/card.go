@@ -371,6 +371,10 @@ func (s *CardService) List(page, pageSize uint, q CardQuery) *model.CardList {
 			u := AllService.UserService.InfoById(c.UserId)
 			c.Username = u.Username
 		}
+		if c.Username == "" {
+			// 用户已删：显示兑换时用户名快照
+			c.Username = c.UsedUsername
+		}
 	}
 	return res
 }
@@ -430,7 +434,7 @@ type Receipt struct {
 }
 
 // consumeCard 事务内条件更新卡状态，防并发一卡多用。返回更新后的卡。
-func consumeCard(tx *gorm.DB, code string, userId uint, now time.Time) (*model.Card, error) {
+func consumeCard(tx *gorm.DB, code string, userId uint, username string, now time.Time) (*model.Card, error) {
 	c := &model.Card{}
 	tx.Where("code_hash = ?", HashCardCode(code)).First(c)
 	if c.Id == 0 {
@@ -445,7 +449,7 @@ func consumeCard(tx *gorm.DB, code string, userId uint, now time.Time) (*model.C
 	r := tx.Model(&model.Card{}).
 		Where("id = ? and status = ?", c.Id, model.CardStatusUnused).
 		Updates(map[string]interface{}{
-			"status": model.CardStatusUsed, "user_id": userId, "used_at": now.Unix(),
+			"status": model.CardStatusUsed, "user_id": userId, "used_at": now.Unix(), "used_username": username,
 		})
 	if r.Error != nil {
 		return nil, r.Error
@@ -455,6 +459,7 @@ func consumeCard(tx *gorm.DB, code string, userId uint, now time.Time) (*model.C
 	}
 	c.Status = model.CardStatusUsed
 	c.UserId = userId
+	c.UsedUsername = username
 	c.UsedAt = now.Unix()
 	return c, nil
 }
@@ -515,7 +520,7 @@ func (s *CardService) RegisterByCard(code, username, password string) (*Receipt,
 			}
 			u.ExpireAt, u.DeviceLimit = 0, 0
 		}
-		card, err := consumeCard(tx, code, u.Id, now)
+		card, err := consumeCard(tx, code, u.Id, username, now)
 		if err != nil {
 			return err // 回滚，用户不建、卡不消耗
 		}
@@ -549,7 +554,7 @@ func (s *CardService) RedeemByCard(code string, u *model.User) (*Receipt, error)
 		if err := tx.Where("id = ?", u.Id).First(cur).Error; err != nil {
 			return err
 		}
-		card, err := consumeCard(tx, code, cur.Id, now)
+		card, err := consumeCard(tx, code, cur.Id, cur.Username, now)
 		if err != nil {
 			return err
 		}
@@ -674,10 +679,8 @@ func (s *CardService) BatchSetStatus(ids []uint, status model.StatusCode) int {
 		if status == model.COMMON_STATUS_DISABLED && s.IsExempt(u) {
 			continue // 豁免不批量禁用
 		}
+		// 禁用不删 token：保留在库里，页面不显示；重新启用后未过期的仍可用。
 		DB.Model(&model.User{}).Where("id = ?", id).Update("status", status)
-		if status == model.COMMON_STATUS_DISABLED {
-			DB.Where("user_id = ?", id).Delete(&model.UserToken{})
-		}
 		n++
 	}
 	s.log("batch_status", 0, 0, fmt.Sprintf("ids=%v status=%d affected=%d", ids, status, n))
@@ -801,9 +804,10 @@ func (s *CardService) Dashboard() map[string]interface{} {
 
 // ---------- 定时任务 ----------
 
-// RunHourlyJobs 每小时：到期禁用+删令牌、断档清零、过期卡作废。
+// RunHourlyJobs 每小时：清理过期/重复 token、到期禁用+删令牌、断档清零、过期卡作废。
 func (s *CardService) RunHourlyJobs(now time.Time) {
 	nowUnix := now.Unix()
+	AllService.UserService.CleanupUserTokens(now)
 	// 1) 过期未用卡作废
 	r := DB.Model(&model.Card{}).
 		Where("status = ? and expires_at > 0 and expires_at < ?", model.CardStatusUnused, nowUnix).
@@ -811,7 +815,7 @@ func (s *CardService) RunHourlyJobs(now time.Time) {
 	if r.RowsAffected > 0 {
 		s.log("card_auto_void", 0, 0, fmt.Sprintf("affected=%d", r.RowsAffected))
 	}
-	// 2) 到期禁用 + 删令牌（豁免跳过；expire_at=0 的预建账号不参与）
+	// 2) 到期禁用（不删 token，保留在库里、页面不显示；豁免跳过）
 	var expiredUsers []*model.User
 	DB.Where("expire_at > 0 and expire_at < ? and status = ?", nowUnix, model.COMMON_STATUS_ENABLE).
 		Find(&expiredUsers)
@@ -820,7 +824,6 @@ func (s *CardService) RunHourlyJobs(now time.Time) {
 			continue
 		}
 		DB.Model(&model.User{}).Where("id = ?", u.Id).Update("status", model.COMMON_STATUS_DISABLED)
-		DB.Where("user_id = ?", u.Id).Delete(&model.UserToken{})
 		s.log("expire_disable", u.Id, 0, fmt.Sprintf("expire_at=%d", u.ExpireAt))
 	}
 	// 3) 过期超 7 天清零设备上限回 5

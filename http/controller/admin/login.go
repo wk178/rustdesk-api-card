@@ -91,7 +91,7 @@ func (ct *Login) Login(c *gin.Context) {
 		return
 	}
 
-	ut := service.AllService.UserService.Login(u, &model.LoginLog{
+	ut, err := service.AllService.UserService.Login(u, &model.LoginLog{
 		UserId:   u.Id,
 		Client:   model.LoginLogClientWebAdmin,
 		Uuid:     "", //must be empty
@@ -100,6 +100,10 @@ func (ct *Login) Login(c *gin.Context) {
 		Platform: f.Platform,
 	})
 
+	if err != nil || ut == nil {
+		response.Fail(c, 101, response.TranslateMsg(c, "LoginFailed"))
+		return
+	}
 	// 登录成功，清除登录限制
 	loginLimiter.RemoveAttempts(clientIp)
 	responseLoginSuccess(c, u, ut.Token)

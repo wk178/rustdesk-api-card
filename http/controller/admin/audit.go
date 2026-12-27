@@ -40,7 +40,7 @@ func (a *Audit) ConnList(c *gin.Context) {
 		if query.FromPeer != "" {
 			tx.Where("from_peer like ?", "%"+query.FromPeer+"%")
 		}
-		tx.Order("id desc")
+		tx.Order("created_at desc, id desc")
 	})
 	response.Success(c, res)
 }
@@ -139,7 +139,7 @@ func (a *Audit) FileList(c *gin.Context) {
 		if query.FromPeer != "" {
 			tx.Where("from_peer like ?", "%"+query.FromPeer+"%")
 		}
-		tx.Order("id desc")
+		tx.Order("created_at desc, id desc")
 	})
 	response.Success(c, res)
 }
