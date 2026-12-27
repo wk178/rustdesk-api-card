@@ -23,7 +23,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const DatabaseVersion = 268 // 卡密版二开 v1.0.8：268=token来源/主机名/IP/平台/最近使用 + login_logs.hostname + pay_qrs 收款码 + cards.used_username 快照
+const DatabaseVersion = 269 // 卡密版二开 v1.0.9：269=卡密注册/续费按面额自动归类组（测试用户改名7天试用+补齐其它租期等组）
 
 // @title 管理系统API
 // @version 1.0
@@ -318,6 +318,9 @@ func Migrate(version uint) {
 	}
 	// v1.0.8 种子：收款码导入原硬编码图、下载链接从问候语提取预填、
 	// 卡密兑换用户名快照存量补齐。均幂等，只在版本迁移时跑。
+	if err := service.AllService.CardService.EnsureCardGroups(); err != nil {
+		global.Logger.Error("ensure card groups err :=>", err)
+	}
 	if err := service.AllService.CardService.SeedPayQrs(); err != nil {
 		global.Logger.Error("seed pay qrs err :=>", err)
 	}

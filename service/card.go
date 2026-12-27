@@ -503,9 +503,16 @@ func (s *CardService) RegisterByCard(code, username, password string) (*Receipt,
 		if face.Type == model.CardTypePermanent {
 			expireAt, deviceLimit = 0, 0
 		}
+		groupId, err := cardGroupId(tx, face.Type, face.Days)
+		if err != nil {
+			return err
+		}
+		if groupId == 0 {
+			groupId = 1
+		}
 		u := &model.User{
 			Username: username, Nickname: username, Password: hash,
-			GroupId: 1, IsAdmin: &isAdmin, Status: model.COMMON_STATUS_ENABLE,
+			GroupId: groupId, IsAdmin: &isAdmin, Status: model.COMMON_STATUS_ENABLE,
 			ExpireAt:    expireAt,
 			DeviceLimit: deviceLimit,
 		}
@@ -591,6 +598,16 @@ func (s *CardService) RedeemByCard(code string, u *model.User) (*Receipt, error)
 			} else if !exempt {
 				cur.DeviceLimit += card.DeviceDelta
 				updates["device_limit"] = cur.DeviceLimit
+			}
+		}
+		if !exempt && card.Type != model.CardTypeDevice {
+			gid, err := cardGroupId(tx, card.Type, card.Days)
+			if err != nil {
+				return err
+			}
+			if gid > 0 {
+				cur.GroupId = gid
+				updates["group_id"] = gid
 			}
 		}
 		if len(updates) > 0 {
