@@ -330,7 +330,7 @@ func Migrate(version uint) {
 	if err := service.AllService.CardService.SeedDownloadUrl(hello); err != nil {
 		global.Logger.Error("seed download url err :=>", err)
 	}
-	global.DB.Exec("UPDATE cards SET used_username = (SELECT username FROM users WHERE users.id = cards.user_id) WHERE user_id > 0 AND (used_username = '' OR used_username IS NULL)")
+	global.DB.Exec("UPDATE cards SET used_username = COALESCE((SELECT username FROM users WHERE users.id = cards.user_id), '') WHERE user_id > 0 AND (used_username = '' OR used_username IS NULL) AND EXISTS (SELECT 1 FROM users WHERE users.id = cards.user_id)")
 	global.DB.Create(&model.Version{Version: version})
 	//如果是初次则创建一个默认用户
 	var vc int64
