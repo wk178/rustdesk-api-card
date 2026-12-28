@@ -57,7 +57,7 @@ RUN mkdir -p /etc/s6-overlay/s6-rc.d/api && \
 RUN mkdir -p /etc/s6-overlay/s6-rc.d/hbbr-low && \
   printf "key-secret\n" > /etc/s6-overlay/s6-rc.d/hbbr-low/dependencies && \
   echo "longrun" > /etc/s6-overlay/s6-rc.d/hbbr-low/type && \
-  printf '#!/command/with-contenv sh\nexec /usr/bin/hbbr -p ${HBBR_LOW_PORT:-21127} -k _\n' > /etc/s6-overlay/s6-rc.d/hbbr-low/run && \
+  printf '#!/command/with-contenv sh\ncd /data\nexec /usr/bin/hbbr -p ${HBBR_LOW_PORT:-21127} -k _\n' > /etc/s6-overlay/s6-rc.d/hbbr-low/run && \
   chmod +x /etc/s6-overlay/s6-rc.d/hbbr-low/run && \
   touch /etc/s6-overlay/s6-rc.d/user/contents.d/hbbr-low && \
   ln -s /run /var/run
