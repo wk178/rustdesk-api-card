@@ -23,6 +23,10 @@ function getQueryVariable() {
 
 getQueryVariable()
 
+if (!window._gwen.kv.id) {
+    const m = window.location.hash.match(/^#\/([0-9]+)/)
+    if (m) window._gwen.kv.id = m[1]
+}
 const id = window._gwen.kv.id || ''
 if (id) {
     localStorage.setItem('remote-id', id)

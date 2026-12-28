@@ -767,16 +767,8 @@ function getrUriFromRs(
   isRelay: Boolean = false,
   roffset: number = 0
 ): string {
-    //v2
-  //if (isHttps()) return "wss://" + domain(uri) + "/ws/" + (isRelay ? "relay" : "id");
-  if (uri.indexOf(":") > 0) {
-    const tmp = uri.split(":");
-    const port = parseInt(tmp[1]);
-    uri = tmp[0] + ":" + (port + (isRelay ? roffset || 3 : 2));
-  } else {
-    uri += ":" + (PORT + (isRelay ? 3 : 2));
-  }
-  return SCHEMA + uri;
+    // 走同域名 nginx 反代 /ws/id、/ws/relay（21118/21119 只绑本机，公网直连不通）
+  return SCHEMA + uri.split(":")[0] + "/ws/" + (isRelay ? "relay" : "id");
 }
 
 function hash(datas: (string | Uint8Array)[]): Uint8Array {
