@@ -33,6 +33,7 @@ export default class Connection {
   _firstFrame: Boolean | undefined;
   _videoDecoder: any;
   _password: Uint8Array | undefined;
+  _loginSent: boolean | undefined;
   _options: any;
   _videoTestSpeed: number[];
   //_cursors: { [name: number]: any };
@@ -187,6 +188,13 @@ export default class Connection {
       return;
     }
     const msg = (await this._ws?.next()) as message.Message;
+    if (msg?.hash) {
+      // 被控端先发hash时暂存，避免被secure吞掉后msgLoop永远等不到hash不弹密码
+      this._hash = msg.hash;
+      const public_key = message.PublicKey.fromPartial({});
+      this._ws?.sendMessage({ public_key });
+      return false;
+    }
     let signedId: any = msg?.signed_id;
     if (!signedId) {
       console.error("Handshake failed: invalid message type");
@@ -235,8 +243,12 @@ export default class Connection {
   }
 
   async msgLoop() {
+    if (this._hash && !this._loginSent) {
+      if (this._password) this.login();
+      else this.promptPassword();
+    }
     while (true) {
-      const msg = (await this._ws?.next()) as message.Message;
+      const msg = (await this._ws?.next(300000)) as message.Message;
       // console.log("msg", msg);
       if (msg?.hash) {
         this._hash = msg?.hash;
@@ -246,7 +258,7 @@ export default class Connection {
           this.setOption('tmppwd', '')
         }
         if (!this._password) {
-          this.msgbox("input-password", "Password Required", "");
+          this.promptPassword();
         } else {
           this.login();
         }
@@ -266,6 +278,8 @@ export default class Connection {
               r.error,
               "Do you want to enter again?"
             );
+            this._loginSent = false;
+            this.promptPassword();
           } else {
             this.msgbox("error", "Login Error", r.error);
           }
@@ -357,7 +371,18 @@ export default class Connection {
     this._draw = callback;
   }
 
+  promptPassword() {
+    this.msgbox("input-password", "Password Required", "");
+    // Dart弹框可能不出现（onGlobalEvent未注册/页面未就绪），JS原生prompt兜底确保能发login
+    setTimeout(() => {
+      if (this._loginSent || this._password) return;
+      const pwd = window.prompt("Password Required");
+      if (pwd) this.login(pwd);
+    }, 2500);
+  }
+
   login(password: string | undefined = undefined) {
+    this._loginSent = true;
     if (password) {
       const salt = this._hash?.salt;
       let p = hash([password, salt!]);
