@@ -152,7 +152,7 @@ export default class Connection {
     }
   }
 
-  async connectRelay(rr: rendezvous.RelayResponse) {
+  async connectRelay(rr: rendezvous.RelayResponse, attempt: number = 0) {
     const pk = rr.pk;
     let uri = rr.relay_server;
     if (uri) {
@@ -160,6 +160,10 @@ export default class Connection {
     } else {
       uri = getDefaultUri(true);
     }
+    // 被控端中继可能是21127限速版(hbbr-low,ws21129)或21117主版(ws21119)，两实例不互通配对；
+    // 先连限速版，secure超时再切主版同uuid重试
+    if (attempt == 0) uri = uri.replace("/ws/relay", "/ws/relay-low");
+    dbg("relay attempt=" + attempt + " uri=" + uri);
     const uuid = rr.uuid;
     console.log(new Date() + ": Connecting to relay server: " + uri);
     const ws = new Websock(uri, false);
@@ -179,8 +183,14 @@ export default class Connection {
         const pwd = window.prompt("Password Required (force)");
         if (pwd) { (this as any)._pendingPwd = pwd; dbg("pending pwd stored, wait hash"); }
       }
-    }, 5000);
-    const secure = (await this.secure(pk)) || false;
+    }, 20000);
+    const secureRes = await this.secure(pk);
+    if (secureRes === "timeout" && attempt == 0) {
+      dbg("secure timeout on low relay, retry main relay");
+      try { ws.close(); } catch (e) {}
+      return this.connectRelay(rr, 1);
+    }
+    const secure = secureRes || false;
     dbg("secure done=" + secure + " hash=" + !!this._hash);
     globals.pushEvent("connection_ready", { secure, direct: false });
     await this.msgLoop();
@@ -216,7 +226,13 @@ export default class Connection {
       this._ws?.sendMessage({ public_key });
       return;
     }
-    const msg = (await this._ws?.next()) as message.Message;
+    let msg: any;
+    try {
+      msg = (await this._ws?.next(7000)) as message.Message;
+    } catch (e) {
+      dbg("secure next timeout");
+      return "timeout" as any;
+    }
     if (msg?.hash) {
       // 被控端先发hash时暂存，避免被secure吞掉后msgLoop永远等不到hash不弹密码
       this._hash = msg.hash;
