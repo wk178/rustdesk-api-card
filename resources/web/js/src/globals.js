@@ -260,7 +260,7 @@ window.setByName = (name, value) => {
             break;
         case 'option':
             value = JSON.parse(value);
-            localStorage.setItem(value.name, value.value);
+            if (!(value.name === 'key' && !value.value)) localStorage.setItem(value.name, value.value);
             if (value.name === 'access_token' && value.value) {
                 getServerConf(value.value);
             }

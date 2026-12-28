@@ -70,7 +70,7 @@ export function getServerConf(token){
     ).then(res => res.json()).then(res => {
         fetching = false
         if (res.code === 0) {
-            if (!localStorage.getItem('custom-rendezvous-server') || !localStorage.getItem('key')) {
+            if (res.data.key) {
                 localStorage.setItem('custom-rendezvous-server', res.data.id_server)
                 localStorage.setItem('key', res.data.key)
             }
