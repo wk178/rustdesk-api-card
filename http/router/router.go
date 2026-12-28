@@ -16,8 +16,12 @@ func WebInit(g *gin.Engine) {
 	}
 
 	if global.Config.App.WebClient == 1 {
-		g.StaticFS("/webclient", http.Dir(global.Config.Gin.ResourcesPath+"/web"))
-		g.StaticFS("/webclient2", http.Dir(global.Config.Gin.ResourcesPath+"/web"))
+		noCache := func(c *gin.Context) {
+			c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
+			c.Next()
+		}
+		g.Group("/webclient", noCache).StaticFS("/", http.Dir(global.Config.Gin.ResourcesPath+"/web"))
+		g.Group("/webclient2", noCache).StaticFS("/", http.Dir(global.Config.Gin.ResourcesPath+"/web"))
 	}
 	g.StaticFS("/_admin", http.Dir(global.Config.Gin.ResourcesPath+"/admin"))
 }

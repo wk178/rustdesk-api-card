@@ -949,7 +949,7 @@ const RESOURCES = {
 "js/src/connection.ts": "41227113806d32ddc469005c0b4b9185",
 "js/src/globals.js": "d7844b1415c7996f3867c274974fff98",
 "js/src/message.ts": "6afb0acdea65ab6a3933e4fac741bc14",
-"js/dist/index.js": "b3594839149401c56ab0d9a2f2521be4",
+"js/dist/index.js": "71b27ec5a713ad80e2d71389558c43a3",
 "js/dist/index.css": "325598511be4c5926c2e5bd308a3ea4c",
 "js/dist/index.html": "85716a9a0538b47b808045f6923bc8d8",
 "/": "9b99772caf6b8d68072a4078eb3fc94f",
