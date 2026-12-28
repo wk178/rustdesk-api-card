@@ -18,12 +18,12 @@ func (i *Index) Index(c *gin.Context) {
 
 func (i *Index) ConfigJs(c *gin.Context) {
 	rd := global.Config.Rustdesk
-	// 网页客户端走 21127 限速中继（服务器 RELAY 环境仍为 21117，不动）
+	// 网页客户端中继走 21117（21127 限速版无 websocket 入口，注入 21127 会连接超时）
 	webRelay := rd.RelayServer
 	if idx := strings.LastIndex(webRelay, ":"); idx > 0 {
 		webRelay = webRelay[:idx]
 	}
-	webRelay += ":21127"
+	webRelay += ":21117"
 	// 网页客户端读 localStorage 的键：api-server / custom-rendezvous-server / relay-server / key
 	// 每次打开强制覆盖，避免旧的官方服务器残留值导致连注册服务器失败
 	tmp := fmt.Sprintf(`localStorage.setItem('api-server', %s);
