@@ -245,9 +245,11 @@ export default class Connection {
           this._password = Uint8Array.from(JSON.parse("[" + tmp + "]"));
           this.setOption('tmppwd', '')
         }
-        if (!this._password)
+        if (!this._password) {
           this.msgbox("input-password", "Password Required", "");
-        this.login();
+        } else {
+          this.login();
+        }
       } else if (msg?.test_delay) {
         const test_delay = msg?.test_delay;
         console.log(test_delay);
@@ -387,6 +389,8 @@ export default class Connection {
       password,
       option: this.getOptionMessage(),
       video_ack_required: true,
+      session_id: Date.now(),
+      version: "1.5.5",
     });
     this._ws?.sendMessage({ login_request });
   }
@@ -420,7 +424,9 @@ export default class Connection {
       msg.disable_clipboard = yes;
       n += 1;
     }
-    return n > 0 ? msg : undefined;
+    // 旧版网页端只支持 VP9，必须显式协商，否则 1.5.5 被控端可能选 H264/H265 致无画面超时
+    (msg as any).supported_decoding = true;
+    return msg;
   }
 
   sendVideoReceived() {

@@ -652,6 +652,8 @@ export interface LoginRequest {
   file_transfer?: FileTransfer | undefined;
   port_forward?: PortForward | undefined;
   video_ack_required: boolean;
+  session_id?: number;
+  version?: string;
 }
 
 export interface ChatMessage {
@@ -1866,6 +1868,12 @@ export const LoginRequest = {
     }
     if (message.video_ack_required === true) {
       writer.uint32(72).bool(message.video_ack_required);
+    }
+    if (message.session_id) {
+      writer.uint32(80).uint64(message.session_id);
+    }
+    if (message.version) {
+      writer.uint32(90).string(message.version);
     }
     return writer;
   },
@@ -5096,6 +5104,10 @@ export const OptionMessage = {
     }
     if (message.enable_file_transfer !== 0) {
       writer.uint32(72).int32(message.enable_file_transfer);
+    }
+    if ((message as any).supported_decoding) {
+      // SupportedDecoding{ability_vp9=1, prefer=VP9(1)}
+      writer.uint32(82).bytes(Uint8Array.from([8, 1, 32, 1]));
     }
     return writer;
   },
