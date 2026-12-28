@@ -18,6 +18,12 @@ func (i *Index) Index(c *gin.Context) {
 
 func (i *Index) ConfigJs(c *gin.Context) {
 	rd := global.Config.Rustdesk
+	// 网页客户端走 21127 限速中继（服务器 RELAY 环境仍为 21117，不动）
+	webRelay := rd.RelayServer
+	if idx := strings.LastIndex(webRelay, ":"); idx > 0 {
+		webRelay = webRelay[:idx]
+	}
+	webRelay += ":21127"
 	// 网页客户端读 localStorage 的键：api-server / custom-rendezvous-server / relay-server / key
 	// 每次打开强制覆盖，避免旧的官方服务器残留值导致连注册服务器失败
 	tmp := fmt.Sprintf(`localStorage.setItem('api-server', %s);
@@ -34,7 +40,7 @@ window.ws_host = %s;
 `,
 		strconv.Quote(rd.ApiServer), strconv.Quote(rd.ApiServer),
 		strconv.Quote(rd.IdServer), strconv.Quote(rd.IdServer),
-		strconv.Quote(rd.RelayServer), strconv.Quote(rd.RelayServer),
+		strconv.Quote(webRelay), strconv.Quote(webRelay),
 		strconv.Quote(strings.TrimSpace(rd.Key)), strconv.Quote(strings.TrimSpace(rd.Key)),
 		rd.WebclientMagicQueryonline, strconv.Quote(rd.WsHost))
 
