@@ -160,10 +160,11 @@ export default class Connection {
     } else {
       uri = getDefaultUri(true);
     }
-    // 被控端中继可能是21127限速版(hbbr-low,ws21129)或21117主版(ws21119)，两实例不互通配对；
-    // 先连限速版，secure超时再切主版同uuid重试
-    if (attempt == 0) uri = uri.replace("/ws/relay", "/ws/relay-low");
-    dbg("relay attempt=" + attempt + " uri=" + uri);
+    // 被控端relay-server选项覆盖hbbs下发，RelayResponse.relay_server才是被控端实际所在实例
+    // (运营版21127限速hbbr-low ws21129 / 自用21117主版 ws21119)，桌面端跟随rr，网页端必须按rr端口选入口
+    const rrPort = (rr.relay_server || "").split(":")[1] || "";
+    if (rrPort == "21127") uri = uri.replace("/ws/relay", "/ws/relay-low");
+    dbg("relay attempt=" + attempt + " rr_relay=" + rr.relay_server + " uri=" + uri);
     const uuid = rr.uuid;
     console.log(new Date() + ": Connecting to relay server: " + uri);
     const ws = new Websock(uri, false);
