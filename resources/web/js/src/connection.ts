@@ -163,7 +163,8 @@ export default class Connection {
     // 被控端relay-server选项覆盖hbbs下发，RelayResponse.relay_server才是被控端实际所在实例
     // (运营版21127限速hbbr-low ws21129 / 自用21117主版 ws21119)，桌面端跟随rr，网页端必须按rr端口选入口
     const rrPort = (rr.relay_server || "").split(":")[1] || "";
-    if (rrPort == "21127") uri = uri.replace("/ws/relay", "/ws/relay-low");
+    if (attempt == 0 && rrPort == "21127") uri = uri.replace("/ws/relay", "/ws/relay-low");
+    if (attempt > 0) uri = uri.replace("/ws/relay-low", "/ws/relay");
     dbg("relay attempt=" + attempt + " rr_relay=" + rr.relay_server + " uri=" + uri);
     const uuid = rr.uuid;
     console.log(new Date() + ": Connecting to relay server: " + uri);
@@ -202,7 +203,9 @@ export default class Connection {
     if (pk) {
       const RS_PK = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";
       try {
+        dbg("verify pk start");
         pk = await globals.verify(pk, "4aMzMY6VKjS0fn8DFytQAH0zGm1+KuCxY0C9SQIdVMk=");
+        dbg("verify pk done len=" + (pk ? pk.length : 0));
         if (pk) {
           const idpk = message.IdPk.decode(pk);
           if (idpk.id == this._id) {
@@ -229,7 +232,7 @@ export default class Connection {
     }
     let msg: any;
     try {
-      msg = (await this._ws?.next(7000)) as message.Message;
+      msg = (await this._ws?.next(15000)) as message.Message;
     } catch (e) {
       dbg("secure next timeout");
       return "timeout" as any;
@@ -251,7 +254,9 @@ export default class Connection {
       return;
     }
     try {
+      dbg("verify signed_id start");
       signedId = await globals.verify(signedId.id, Uint8Array.from(pk!));
+      dbg("verify signed_id done");
     } catch (e) {
       console.error(e);
       // fall back to non-secure connection in case pk mismatch
