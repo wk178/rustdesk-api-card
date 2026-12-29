@@ -165,8 +165,6 @@ export default class Websock {
   }
 
   _recv_message(e: any) {
-    const dbg = (window as any).__dbg || (() => {});
-    dbg("ws frame type=" + (e.data instanceof window.ArrayBuffer ? "ab" : typeof e.data) + " bytes=" + (e.data?.byteLength ?? e.data?.length ?? -1) + " rendezvous=" + this._isRendezvous);
     if (e.data instanceof window.ArrayBuffer) {
       let bytes = new Uint8Array(e.data);
       const k = this._secretKey;
@@ -176,10 +174,9 @@ export default class Websock {
       }
       try {
         const parsed: any = this._isRendezvous ? this.parseRendezvous(bytes) : this.parseMessage(bytes);
-        dbg("ws parsed hash=" + !!parsed?.hash + " signed_id=" + !!parsed?.signed_id + " buf=" + (this._buf.length + 1));
         this._buf.push(parsed);
       } catch (err: any) {
-        dbg("ws parse error " + (err?.message || err));
+        console.error(err);
       }
     }
     this._eventHandlers.message(e.data);
