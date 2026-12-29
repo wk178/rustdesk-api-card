@@ -35,7 +35,7 @@ func WebInit(g *gin.Engine) {
 		r.URL.Path = "/"
 		r.Host = lowRelay.Host
 	}
-	g.Any("/ws/relay-low", func(c *gin.Context) {
+	g.Any("/ws/low-relay", func(c *gin.Context) {
 		lowProxy.ServeHTTP(c.Writer, c.Request)
 	})
 	g.StaticFS("/_admin", http.Dir(global.Config.Gin.ResourcesPath+"/admin"))
