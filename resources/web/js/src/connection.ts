@@ -6,7 +6,7 @@ import * as sha256 from "fast-sha256";
 import * as globals from "./globals";
 import { decompress, mapKey, sleep } from "./common";
 
-console.log("webclient js loaded v20261229f");
+console.log("webclient js loaded v20261229g");
 const PORT = 21116;
 // only the first is used to init `HOST`
 const HOSTS = [
@@ -96,7 +96,7 @@ export default class Connection {
     const nat_type = rendezvous.NatType.SYMMETRIC;
     const punch_hole_request = rendezvous.PunchHoleRequest.fromPartial({
       id,
-      licence_key: (() => { const k = localStorage.getItem("key") || localStorage.getItem("wc-key"); return k === "4aMzMY6VKjS0fn8DFytQAH0zGm1+KuCxY0C9SQIdVMk=" ? k : "4aMzMY6VKjS0fn8DFytQAH0zGm1+KuCxY0C9SQIdVMk="; })(),
+      licence_key: (localStorage.getItem("key") || localStorage.getItem("wc-key") || ""),
       conn_type,
       nat_type,
       version: "1.5.5",
@@ -162,7 +162,7 @@ export default class Connection {
     console.log(new Date() + ": Connected to relay server");
     this._ws = ws;
     const request_relay = rendezvous.RequestRelay.fromPartial({
-      licence_key: (() => { const k = localStorage.getItem("key") || localStorage.getItem("wc-key"); return k === "4aMzMY6VKjS0fn8DFytQAH0zGm1+KuCxY0C9SQIdVMk=" ? k : "4aMzMY6VKjS0fn8DFytQAH0zGm1+KuCxY0C9SQIdVMk="; })(),
+      licence_key: (localStorage.getItem("key") || localStorage.getItem("wc-key") || ""),
       id: this._id,
       conn_type: rendezvous.ConnType.DEFAULT_CONN,
       uuid,
@@ -182,7 +182,7 @@ export default class Connection {
   async secure(pk: Uint8Array | undefined, timeoutMs: number = 8000) {
     if (pk) {
       try {
-        pk = await globals.verify(pk, "4aMzMY6VKjS0fn8DFytQAH0zGm1+KuCxY0C9SQIdVMk=");
+        pk = await globals.verify(pk, localStorage.getItem("key") || localStorage.getItem("wc-key") || "");
         if (pk) {
           const idpk = message.IdPk.decode(pk);
           if (idpk.id == this._id) {
