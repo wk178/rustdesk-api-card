@@ -6,7 +6,7 @@ import * as sha256 from "fast-sha256";
 import * as globals from "./globals";
 import { decompress, mapKey, sleep } from "./common";
 
-console.log("webclient js loaded v20261229e");
+console.log("webclient js loaded v20261229f");
 const PORT = 21116;
 // only the first is used to init `HOST`
 const HOSTS = [
@@ -60,7 +60,7 @@ export default class Connection {
     }
   }
 
-  async _start(id: string) {
+  async _start(id: string, retry: number = 0) {
     if (!this._options) {
       this._options = globals.getPeers()[id] || {};
     }
@@ -74,13 +74,15 @@ export default class Connection {
         }
       }
     }
-    this._interval = setInterval(() => {
-      while (this._msgs.length) {
-        this._ws?.sendMessage(this._msgs[0]);
-        this._msgs.splice(0, 1);
-      }
-    }, 1);
-    this.loadVideoDecoder();
+    if (retry == 0) {
+      this._interval = setInterval(() => {
+        while (this._msgs.length) {
+          this._ws?.sendMessage(this._msgs[0]);
+          this._msgs.splice(0, 1);
+        }
+      }, 1);
+      this.loadVideoDecoder();
+    }
     const uri = getDefaultUri();
     const ws = new Websock(uri, true);
     this._ws = ws;
@@ -133,7 +135,9 @@ export default class Connection {
         this.msgbox("error", "Error", "Remote version is low, not support web");
         return;
       }
-      await this.connectRelay(rr);
+      const res: any = await this.connectRelay(rr);
+      // 首次punch被控端relay未就绪时secure超时，静默重新punch自动重试，不弹连接超时
+      if (res === "timeout" && retry < 2) return this._start(id, retry + 1);
     }
   }
 
@@ -164,17 +168,18 @@ export default class Connection {
       uuid,
     });
     ws.sendRendezvous({ request_relay });
-    const secureRes = await this.secure(pk);
-    if (secureRes === "timeout" && attempt == 0) {
+    const secureRes = await this.secure(pk, attempt == 0 ? 4000 : 8000);
+    if (secureRes === "timeout") {
       try { ws.close(); } catch (e) {}
-      return this.connectRelay(rr, 1);
+      if (attempt == 0) return this.connectRelay(rr, 1);
+      return "timeout" as any;
     }
     const secure = secureRes || false;
     globals.pushEvent("connection_ready", { secure, direct: false });
     await this.msgLoop();
   }
 
-  async secure(pk: Uint8Array | undefined) {
+  async secure(pk: Uint8Array | undefined, timeoutMs: number = 8000) {
     if (pk) {
       const RS_PK = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";
       try {
@@ -205,7 +210,7 @@ export default class Connection {
     }
     let msg: any;
     try {
-      msg = (await this._ws?.next(15000)) as message.Message;
+      msg = (await this._ws?.next(timeoutMs)) as message.Message;
     } catch (e) {
       return "timeout" as any;
     }
