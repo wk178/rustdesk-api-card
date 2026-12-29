@@ -6,7 +6,22 @@ import * as sha256 from "fast-sha256";
 import * as globals from "./globals";
 import { decompress, mapKey, sleep } from "./common";
 
-console.log("webclient js loaded v20261229c");
+// 页面可见调试日志层：secure/hash/login各阶段打到页面角落，截图即可定位卡点
+export function dbg(msg: string) {
+  try {
+    let el = document.getElementById("wc-debug");
+    if (!el) {
+      el = document.createElement("div");
+      el.id = "wc-debug";
+      el.style.cssText = "position:fixed;left:0;bottom:0;z-index:999999;background:rgba(0,0,0,.85);color:#0f0;font:12px monospace;padding:6px;max-width:90vw;max-height:40vh;overflow:auto;white-space:pre-wrap;pointer-events:none";
+      document.body.appendChild(el);
+    }
+    const t = new Date().toTimeString().slice(0, 8);
+    el.textContent += t + " " + msg + "\n";
+    el.scrollTop = el.scrollHeight;
+  } catch (e) {}
+  console.log("[wc-debug]", msg);
+}
 const PORT = 21116;
 // only the first is used to init `HOST`
 const HOSTS = [
@@ -101,12 +116,14 @@ export default class Connection {
       force_relay: true,
       token: localStorage.getItem("access_token") || undefined,
     });
+    dbg("punch sent id=" + id);
     ws.sendRendezvous({ punch_hole_request });
     const msg = (await ws.next()) as rendezvous.RendezvousMessage;
     ws.close();
     console.log(new Date() + ": Got relay response", msg);
     const phr = msg.punch_hole_response;
     const rr = msg.relay_response;
+    dbg("relay response phr=" + !!phr + " rr=" + !!rr);
     if (phr) {
       if (phr?.other_failure) {
         this.msgbox("error", "Error", phr?.other_failure);
@@ -148,8 +165,10 @@ export default class Connection {
     // 被控端relay-server选项覆盖hbbs下发，RelayResponse.relay_server才是被控端实际所在实例
     // (运营版21127限速hbbr-low ws21129 / 自用21117主版 ws21119)，桌面端跟随rr，网页端必须按rr端口选入口
     const rrPort = (rr.relay_server || "").split(":")[1] || "";
-    if (attempt == 0 && rrPort == "21127") uri = uri.replace("/ws/relay", "/ws/low-relay");
-    if (attempt > 0) uri = uri.replace("/ws/low-relay", "/ws/relay");
+    // attempt0跟随rr端口选入口；attempt1切另一入口(rr21117->low-relay, rr21127->relay)
+    const useLow = attempt == 0 ? rrPort == "21127" : rrPort != "21127";
+    if (useLow) uri = uri.replace("/ws/relay", "/ws/low-relay");
+    dbg("relay attempt=" + attempt + " rr_relay=" + rr.relay_server + " uri=" + uri);
     const uuid = rr.uuid;
     console.log(new Date() + ": Connecting to relay server: " + uri);
     const ws = new Websock(uri, false);
@@ -163,28 +182,35 @@ export default class Connection {
       uuid,
     });
     ws.sendRendezvous({ request_relay });
+    dbg("request_relay sent, waiting secure/hash");
     // 配对后5秒无hash强制弹原生密码框（先存密码，hash到达再login）
     setTimeout(() => {
       if (!this._loginSent && !this._hash && !this._password) {
+        dbg("5s no hash, force prompt");
         const pwd = window.prompt("Password Required (force)");
-        if (pwd) { (this as any)._pendingPwd = pwd; }
+        if (pwd) { (this as any)._pendingPwd = pwd; dbg("pending pwd stored, wait hash"); }
       }
     }, 20000);
     const secureRes = await this.secure(pk);
     if (secureRes === "timeout" && attempt == 0) {
+      dbg("secure timeout on low relay, retry main relay");
       try { ws.close(); } catch (e) {}
       return this.connectRelay(rr, 1);
     }
     const secure = secureRes || false;
+    dbg("secure done=" + secure + " hash=" + !!this._hash);
     globals.pushEvent("connection_ready", { secure, direct: false });
     await this.msgLoop();
   }
 
   async secure(pk: Uint8Array | undefined) {
+    dbg("secure enter pk=" + (pk ? pk.length : 0));
     if (pk) {
       const RS_PK = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";
       try {
+        dbg("verify pk start");
         pk = await globals.verify(pk, "4aMzMY6VKjS0fn8DFytQAH0zGm1+KuCxY0C9SQIdVMk=");
+        dbg("verify pk done len=" + (pk ? pk.length : 0));
         if (pk) {
           const idpk = message.IdPk.decode(pk);
           if (idpk.id == this._id) {
@@ -213,15 +239,18 @@ export default class Connection {
     try {
       msg = (await this._ws?.next(15000)) as message.Message;
     } catch (e) {
+      dbg("secure next timeout");
       return "timeout" as any;
     }
     if (msg?.hash) {
       // 被控端先发hash时暂存，避免被secure吞掉后msgLoop永远等不到hash不弹密码
       this._hash = msg.hash;
+      dbg("secure got hash stashed");
       const public_key = message.PublicKey.fromPartial({});
       this._ws?.sendMessage({ public_key });
       return false;
     }
+    dbg("secure got msg hash=" + !!msg?.hash + " signed_id=" + !!msg?.signed_id);
     let signedId: any = msg?.signed_id;
     if (!signedId) {
       console.error("Handshake failed: invalid message type");
@@ -230,7 +259,9 @@ export default class Connection {
       return;
     }
     try {
+      dbg("verify signed_id start");
       signedId = await globals.verify(signedId.id, Uint8Array.from(pk!));
+      dbg("verify signed_id done");
     } catch (e) {
       console.error(e);
       // fall back to non-secure connection in case pk mismatch
@@ -265,11 +296,13 @@ export default class Connection {
     });
     this._ws?.sendMessage({ public_key });
     this._ws?.setSecretKey(secret_key);
+    dbg("secured ok");
     console.log("secured");
     return true;
   }
 
   async msgLoop() {
+    dbg("msgLoop enter hash=" + !!this._hash);
     if (this._hash && !this._loginSent) {
       if (this._password) this.login();
       else this.promptPassword();
@@ -278,6 +311,7 @@ export default class Connection {
       const msg = (await this._ws?.next(300000)) as message.Message;
       // console.log("msg", msg);
       if (msg?.hash) {
+        dbg("msgLoop got hash");
         this._hash = msg?.hash;
         if ((this as any)._pendingPwd && !this._loginSent) { const pp = (this as any)._pendingPwd; (this as any)._pendingPwd = undefined; this.login(pp); continue; }
         const tmp = this.getOption('tmppwd')
@@ -297,6 +331,7 @@ export default class Connection {
           this._ws?.sendMessage({ test_delay });
         }
       } else if (msg?.login_response) {
+        dbg("login_response err=" + (msg.login_response.error || "") + " peer=" + !!msg.login_response.peer_info);
         const r = msg?.login_response;
         if (r.error) {
           if (r.error == "Wrong Password") {
@@ -315,6 +350,7 @@ export default class Connection {
           this.handlePeerInfo(r.peer_info);
         }
       } else if (msg?.video_frame) {
+        if (!(this as any)._dbgVideo) { (this as any)._dbgVideo = true; dbg("first video_frame"); }
         this.handleVideoFrame(msg?.video_frame!);
       } else if (msg?.clipboard) {
         const cb = msg?.clipboard;
@@ -400,6 +436,7 @@ export default class Connection {
   }
 
   promptPassword() {
+    dbg("promptPassword");
     this.msgbox("input-password", "Password Required", "");
     // Dart弹框可能不出现（onGlobalEvent未注册/页面未就绪），JS原生prompt兜底确保能发login
     setTimeout(() => {
@@ -410,6 +447,7 @@ export default class Connection {
   }
 
   login(password: string | undefined = undefined) {
+    dbg("login sent hasHash=" + !!this._hash);
     this._loginSent = true;
     if (password) {
       const salt = this._hash?.salt;
