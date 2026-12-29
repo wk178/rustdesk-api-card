@@ -112,6 +112,8 @@ export default class Connection {
       licence_key: (() => { const k = localStorage.getItem("key") || localStorage.getItem("wc-key"); return k === "4aMzMY6VKjS0fn8DFytQAH0zGm1+KuCxY0C9SQIdVMk=" ? k : "4aMzMY6VKjS0fn8DFytQAH0zGm1+KuCxY0C9SQIdVMk="; })(),
       conn_type,
       nat_type,
+      version: "1.5.5",
+      force_relay: true,
       token: localStorage.getItem("access_token") || undefined,
     });
     dbg("punch sent id=" + id);
@@ -174,6 +176,8 @@ export default class Connection {
     this._ws = ws;
     const request_relay = rendezvous.RequestRelay.fromPartial({
       licence_key: (() => { const k = localStorage.getItem("key") || localStorage.getItem("wc-key"); return k === "4aMzMY6VKjS0fn8DFytQAH0zGm1+KuCxY0C9SQIdVMk=" ? k : "4aMzMY6VKjS0fn8DFytQAH0zGm1+KuCxY0C9SQIdVMk="; })(),
+      id: this._id,
+      conn_type: rendezvous.ConnType.DEFAULT_CONN,
       uuid,
     });
     ws.sendRendezvous({ request_relay });

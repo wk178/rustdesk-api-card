@@ -102,6 +102,8 @@ export interface PunchHoleRequest {
   licence_key: string;
   conn_type: ConnType;
   token: string;
+  version: string;
+  force_relay: boolean;
 }
 
 export interface PunchHole {
@@ -467,6 +469,12 @@ export const PunchHoleRequest = {
     }
     if (message.token !== "") {
       writer.uint32(42).string(message.token);
+    }
+    if (message.version !== "") {
+      writer.uint32(50).string(message.version);
+    }
+    if (message.force_relay === true) {
+      writer.uint32(64).bool(message.force_relay);
     }
     return writer;
   },
