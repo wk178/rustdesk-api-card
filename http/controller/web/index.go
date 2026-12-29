@@ -18,7 +18,7 @@ func (i *Index) Index(c *gin.Context) {
 
 func (i *Index) ConfigJs(c *gin.Context) {
 	rd := global.Config.Rustdesk
-	// 网页客户端中继走 21117（21127 限速版无 websocket 入口，注入 21127 会连接超时）
+	// 网页默认中继注入21117；实际连接按RelayResponse端口选入口(21127走/ws/low-relay,21117走/ws/relay)
 	webRelay := rd.RelayServer
 	if idx := strings.LastIndex(webRelay, ":"); idx > 0 {
 		webRelay = webRelay[:idx]

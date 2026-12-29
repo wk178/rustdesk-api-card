@@ -181,7 +181,6 @@ export default class Connection {
 
   async secure(pk: Uint8Array | undefined, timeoutMs: number = 8000) {
     if (pk) {
-      const RS_PK = "OeVuKk5nlHiXp+APNn0Y3pC1Iwpwn44JGqrQCsWqmBw=";
       try {
         pk = await globals.verify(pk, "4aMzMY6VKjS0fn8DFytQAH0zGm1+KuCxY0C9SQIdVMk=");
         if (pk) {

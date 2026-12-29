@@ -15,9 +15,6 @@ func WebInit(g *gin.Engine) {
 
 	if global.Config.App.WebClient == 1 {
 		g.GET("/webclient-config/index.js", i.ConfigJs)
-	}
-
-	if global.Config.App.WebClient == 1 {
 		noCache := func(c *gin.Context) {
 			c.Header("Cache-Control", "no-cache, no-store, must-revalidate")
 			c.Next()
