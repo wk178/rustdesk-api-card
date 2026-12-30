@@ -181,6 +181,8 @@ export function decrypt(signed, nonce, key) {
     return sodium.crypto_secretbox_open_easy(signed, makeOnce(nonce), key);
 }
 
+const serverOptions = ['custom-rendezvous-server', 'relay-server', 'api-server', 'key', 'wc-key'];
+let serverDialogAt = 0;
 window.setByName = (name, value) => {
     myconsole('setByName', name, value);
     switch (name) {
@@ -260,7 +262,7 @@ window.setByName = (name, value) => {
             break;
         case 'option':
             value = JSON.parse(value);
-            if (!(value.name === 'key' && !value.value)) localStorage.setItem(value.name, value.value);
+            if (!serverOptions.includes(value.name)) localStorage.setItem(value.name, value.value);
             if (value.name === 'access_token' && value.value) {
                 getServerConf(value.value);
             }
@@ -308,6 +310,11 @@ function _getByName(name, arg) {
         case 'toggle_option':
             return curConn.getOption(arg) || false;
         case 'option':
+            if (arg === 'custom-rendezvous-server') { serverDialogAt = Date.now(); return ''; }
+            if (serverDialogAt && Date.now() - serverDialogAt < 1000 && serverOptions.includes(arg)) {
+                if (arg === 'key') serverDialogAt = 0;
+                return '';
+            }
             const v = localStorage.getItem(arg);
             if (arg === 'access_token' && v) {
                 getServerConf(v);

@@ -6,7 +6,7 @@ import * as sha256 from "fast-sha256";
 import * as globals from "./globals";
 import { decompress, mapKey, sleep } from "./common";
 
-console.log("webclient js loaded v20261230b");
+console.log("webclient js loaded v20261230c");
 const PORT = 21116;
 // only the first is used to init `HOST`
 const HOSTS = [
